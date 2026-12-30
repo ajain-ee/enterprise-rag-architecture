@@ -15,3 +15,6 @@ wheels/
 
 # Graphify output (regenerate with `graphify update .`)
 graphify-out/
+
+# Source PDF kept out of the public repo for now
+*.pdf
