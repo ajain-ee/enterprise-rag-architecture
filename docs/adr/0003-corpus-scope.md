@@ -20,6 +20,10 @@ The use case is a regulatory copilot over RBI / CERT-In circulars (Track A) and 
 | CERT-In Directions PDF (`www.cert-in.org.in/PDF/CERT-In_Directions_70B_28.04.2022.pdf`) | HTTP 200, `application/pdf`, valid 8-page PDF (435 KB) |
 | EDGAR `data.sec.gov/submissions/CIK0000320193.json` | HTTP 200, JSON |
 
+Site terms read on 2026-12-30:
+- **RBI** (`/Scripts/Disclaimer.aspx`, Copyright Policy): material may be reproduced *accurately and without modification*, with acknowledgement of RBI as the source; this does not cover material marked as third-party copyright; reproduction does not imply RBI endorsement.
+- **CERT-In** (`s2cMainServlet?pageid=TERMSOFUSE`): a short terms page about external links and liability; it states no reuse licence either way.
+
 Takeaways: RBI's PDFs are not scriptable (and a `200` with `text/html` is exactly the failure that `%PDF` sniffing and quarantine must catch); CERT-In PDFs and EDGAR are fetchable with an honest client. RBI listing pages are readable, so manifest research can use them manually.
 
 ## Decision

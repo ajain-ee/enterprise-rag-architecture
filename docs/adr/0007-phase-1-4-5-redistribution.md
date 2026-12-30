@@ -14,7 +14,7 @@ The original plan made Phase 1 a downloader with a hash, Phase 4 a parsing phase
 - **Phase 5 narrows to text silver and gold**: header/footer, normalisation, section path, text tests, lineage to the page, reindex from gold.
 - **Phase order and numbering stay unchanged** (P2 naive RAG and P3 eval remain between P1 and P4) because `rag compare naive bronze` and `rag compare bronze gold` need the Phase 3 harness and the frozen `naive` baseline, and the Phase 2 failure diary motivates the parsing work.
 - Dagster and dlt are time-boxed comparisons inside Phase 1. The plain CLI path must work without them.
-- Each Phase 1 milestone ends with a runnable command and its own commit.
+- **One small change at a time**, as in Phase 0: each Phase 1 story is its own OpenSpec change and its own commit, and ends with a runnable command or a visible result. (Decided by the user 2026-12-30; milestones 1A to 1F are groupings, not changes.)
 
 ## Alternatives considered
 - **Renumber so parsing and cleansing come before naive RAG and eval.** Rejected: loses measurement, contaminates the baseline, removes the motivation from the failure diary, and churns tags, story IDs, ADR and memory references.
