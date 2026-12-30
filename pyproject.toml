@@ -1,0 +1,18 @@
+[project]
+name = "rag"
+version = "0.1.0"
+description = "Local-first enterprise RAG learning build"
+readme = "README.md"
+authors = [
+    { name = "ajain", email = "anuj2jain@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+rag = "rag:main"
+validate-agent-context = "rag._dev.validate_agent_context:main"
+
+[build-system]
+requires = ["uv_build>=0.10.2,<0.11.0"]
+build-backend = "uv_build"
