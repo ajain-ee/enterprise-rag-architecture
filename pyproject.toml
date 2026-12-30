@@ -10,10 +10,11 @@ requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.14.4",
     "pyyaml>=6.0.5",
+    "typer>=0.32.0",
 ]
 
 [project.scripts]
-rag = "rag:main"
+rag = "rag.cli:app"
 validate-agent-context = "rag._dev.validate_agent_context:main"
 
 [build-system]
