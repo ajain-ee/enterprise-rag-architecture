@@ -10,6 +10,18 @@ The use case is a regulatory copilot over RBI / CERT-In circulars (Track A) and 
 - A scripted request to `rbi.org.in/robots.txt` returned an "Unauthorised Access" WAF page (checked 2026-12-30), so automated RBI download may not be possible or appropriate. CERT-In's `robots.txt` URL returned an ordinary HTML page, so it offers no machine-readable crawl policy.
 - A connector abstraction designed against one source is a guess.
 
+### Access probe (2026-12-30, honest User-Agent with contact details, no evasion)
+
+| Target | Result |
+|---|---|
+| `rbi.org.in/robots.txt` | HTTP 418 / "Unauthorised Access" page |
+| RBI Master Directions HTML page (`www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=11566`) | HTTP 200, real HTML (~900 KB) |
+| RBI PDF linked from that page (`rbidocs.rbi.org.in/.../MD18KYC...PDF`) | **HTTP 200, `text/html`**: a bot-defence challenge page (TSPD script), not a PDF |
+| CERT-In Directions PDF (`www.cert-in.org.in/PDF/CERT-In_Directions_70B_28.04.2022.pdf`) | HTTP 200, `application/pdf`, valid 8-page PDF (435 KB) |
+| EDGAR `data.sec.gov/submissions/CIK0000320193.json` | HTTP 200, JSON |
+
+Takeaways: RBI's PDFs are not scriptable (and a `200` with `text/html` is exactly the failure that `%PDF` sniffing and quarantine must catch); CERT-In PDFs and EDGAR are fetchable with an honest client. RBI listing pages are readable, so manifest research can use them manually.
+
 ## Decision
 - **Track A first**: ~25 RBI and CERT-In documents, including superseded pairs, chosen by hand (P1.S1).
 - **Two source shapes in Phase 1**: a **manual drop folder** (documents downloaded in a browser) and the **EDGAR API** (a real programmatic source). EDGAR is pulled forward from Track B only far enough to prove the connector port.
