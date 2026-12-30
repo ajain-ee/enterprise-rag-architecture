@@ -11,7 +11,7 @@
 ## Decision
 - **Drop PyMuPDF.** Use **`pypdfium2`** (BSD-3 / Apache-2.0 per PyPI, PDFium engine) for page count, metadata, scanned-page detection and naive text extraction.
 - **One library to start.** `pypdf` is redundant with pypdfium2 for these jobs. `pdfplumber` (MIT) is added only if a table heuristic is wanted.
-- **`PdfParser` port** (`src/rag/ports/`): the application sees pages and text, not library types. Phase 1 adapter: pypdfium2. Phase 4 adds Docling (MIT), optionally Marker, behind the same port, with an OCR route for scanned pages.
+- **`PdfParser` port** (`src/rag/ports/`): the application sees pages and text, not library types. Phase 1 adapter: pypdfium2, introduced in P1.S4 because the ingest gates ("opens, has pages") need it; P1.S13 only adds profiling on top. Phase 4 adds Docling (MIT), optionally Marker, behind the same port, with an OCR route for scanned pages.
 - **Tables per document is removed from Phase 1.** It cannot be measured reliably without a layout model; it moves to Phase 4.
 
 ## Alternatives considered

@@ -68,12 +68,13 @@ ADRs this phase: *Corpus scope (Track A first)* (0003) · *Immutable raw + regis
 Sources for this phase: a **manual drop folder** (RBI / CERT-In PDFs downloaded in a browser) and the **EDGAR API**. No emulated enterprise sources.
 
 **1A — Scope and contracts**
-- [ ] **P1.S1** Choose ~25 RBI and CERT-In docs, including superseded pairs; hand-verify URLs and site terms; write `manifest.csv` with source, document_id, version, effective_date, relation (supersedes / amends / withdrawn), status, provenance and terms note (you — domain judgement)
+- [ ] **P1.S1** Choose ~25 RBI and CERT-In docs, including superseded pairs; hand-verify URLs and site terms; write `corpus/manifest.csv` with source, document_id, version, effective_date, relation (supersedes / amends / withdrawn), status, provenance and terms note (you — domain judgement) — *Done when:* 25 rows exist and every row's file is in `data/landing/`
+- [ ] **P1.S1b** Manifest contract: `ManifestRow` Pydantic model, loader, `rag corpus manifest check` — *Done when:* an unknown status, a duplicate `document_id` or a `relates_to` pointing nowhere fails with the row and field named
 
 **1B — Landing and raw**
 - [ ] **P1.S2** `ObjectStore` port + local filesystem adapter (keys, not paths); contract tests, including an S3-style backend via moto — *Done when:* the same tests pass against both
 - [ ] **P1.S3** `SourceConnector` port + drop-folder connector → raw store keyed by sha256 — *Done when:* a second run stores nothing new
-- [ ] **P1.S4** Ingest gates (`%PDF` sniffing, opens, has pages) and quarantine with reason codes — *Done when:* an HTML file renamed `.pdf` lands in quarantine
+- [ ] **P1.S4** `PdfParser` port + pypdfium2 adapter (pulled forward from S13); ingest gates (`%PDF` sniffing, opens, has pages) and quarantine with reason codes — *Done when:* an HTML file renamed `.pdf` and a truncated PDF both land in quarantine
 - [ ] **P1.S5** EDGAR connector (declared User-Agent, rate limit, conditional GET) — *Done when:* a filing is fetched idempotently through the same port
 
 **1C — Registry and integrity**
@@ -88,7 +89,7 @@ Sources for this phase: a **manual drop folder** (RBI / CERT-In PDFs downloaded 
 - [ ] **P1.S12** `dbt docs`: lineage from manifest to registry to profile
 
 **1E — Profile and gates**
-- [ ] **P1.S13** `PdfParser` adapter on pypdfium2; `corpus stats`: pages and scanned pages per doc — *Done when:* a profile table prints (tables per doc moved to Phase 4)
+- [ ] **P1.S13** `corpus stats` on the S4 `PdfParser` adapter: pages and scanned pages per doc — *Done when:* a profile table prints (tables per doc moved to Phase 4)
 
 **1F — Orchestration and tool comparison**
 - [ ] **P1.S14** One CLI command runs fetch → verify → profile → `dbt build`

@@ -11,7 +11,8 @@ The goal is a corpus that anyone can rebuild, with every derived artifact tracea
 ## Decision
 - **Raw bytes are immutable and content-addressed**: key `raw/<sha256>.<ext>`. Nothing is overwritten. A changed file is a new version.
 - **Four identities**: Source (where it came from), Document (logical identity), Version (one published state, identified by hash), Artifact (raw bytes and anything derived).
-- **Intent versus state.** `manifest.csv` is human-curated intent (what we want, status, `supersedes`, effective date, terms note). The **registry** (DuckDB: documents, versions, fetch events) and a lockfile are machine-recorded fact.
+- **Intent versus state.** `corpus/manifest.csv` is human-curated intent (what we want, status, `supersedes`, effective date, terms note). The **registry** (DuckDB: documents, versions, fetch events) and a lockfile are machine-recorded fact.
+- **Manifest location**: `corpus/manifest.csv`, committed, kept apart from the git-ignored `data/` tree. Validated at load by a typed `ManifestRow` model (P1.S1b).
 - **Manifest columns** include: source, document_id, version, effective_date, relation (`supersedes` | `amends` | `withdrawn`), status (`active` | `superseded` | `restricted`), provenance, terms note.
 - **Medallion layers**: raw, bronze, silver, gold (Parquet from Phase 4), each with a stated quality gate. Every artifact carries `version_id`, `parent_sha` and `produced_by` (tool, config hash).
 - **Failures go to quarantine** with a reason code; the run continues.
