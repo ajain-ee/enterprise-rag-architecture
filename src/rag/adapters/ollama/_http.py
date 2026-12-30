@@ -20,10 +20,42 @@ def post_json(
 
     Every failure is raised as ``error_cls`` so provider exceptions never escape.
     """
+    return _request_json(
+        client, "POST", base_url, path, payload,
+        model=model, timeout_seconds=timeout_seconds, error_cls=error_cls,
+    )
+
+
+def get_json(
+    client: httpx.Client,
+    base_url: str,
+    path: str,
+    *,
+    timeout_seconds: float,
+    error_cls: type[Exception],
+) -> tuple[dict[str, Any], float]:
+    """GET ``path`` from Ollama and return (json body, latency in ms)."""
+    return _request_json(
+        client, "GET", base_url, path, None,
+        model=None, timeout_seconds=timeout_seconds, error_cls=error_cls,
+    )
+
+
+def _request_json(
+    client: httpx.Client,
+    method: str,
+    base_url: str,
+    path: str,
+    payload: dict[str, Any] | None,
+    *,
+    model: str | None,
+    timeout_seconds: float,
+    error_cls: type[Exception],
+) -> tuple[dict[str, Any], float]:
     url = f"{base_url}{path}"
     start = time.perf_counter()
     try:
-        response = client.post(url, json=payload)
+        response = client.request(method, url, json=payload)
     except httpx.TimeoutException as exc:
         raise error_cls(
             f"request to {base_url} timed out after {timeout_seconds}s; "
@@ -35,7 +67,7 @@ def post_json(
         ) from exc
     latency_ms = (time.perf_counter() - start) * 1000
 
-    if response.status_code == 404:
+    if response.status_code == 404 and model is not None:
         raise error_cls(f"model '{model}' not found; run `ollama pull {model}`")
     if not response.is_success:
         raise error_cls(f"Ollama returned HTTP {response.status_code}: {response.text[:200]}")
