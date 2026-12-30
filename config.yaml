@@ -1,0 +1,10 @@
+ollama:
+  base_url: http://localhost:11434
+  timeout_seconds: 30
+
+llm:
+  model: llama3.1:8b
+
+embedder:
+  model: bge-m3
+ 

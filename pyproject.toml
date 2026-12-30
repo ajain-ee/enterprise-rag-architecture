@@ -4,10 +4,13 @@ version = "0.1.0"
 description = "Local-first enterprise RAG learning build"
 readme = "README.md"
 authors = [
-    { name = "ajain", email = "anuj2jain@gmail.com" }
+    { name = "ajain", email = "3583027+ajain-ee@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.5",
+]
 
 [project.scripts]
 rag = "rag:main"
@@ -16,3 +19,8 @@ validate-agent-context = "rag._dev.validate_agent_context:main"
 [build-system]
 requires = ["uv_build>=0.10.2,<0.11.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
