@@ -38,7 +38,7 @@ ADRs this phase: *Local-first with provider ports* · *Python tooling & project 
 - [x] **P0.S1** git init, `uv init`, src layout, `.gitignore` — *Done when:* `uv run python -c "import rag"` works
 - [x] **P0.S2** `config.yaml` + typed loader — *Done when:* invalid config raises a clear error
 - [x] **P0.S3** `rag` CLI with an empty `doctor` command — *Done when:* `uv run rag doctor` runs
-- [ ] **P0.S4** `LLMClient` port + Ollama adapter + `rag llm "…"` — *Done when:* a local answer prints, with latency
+- [x] **P0.S4** `LLMClient` port + Ollama adapter + `rag llm "…"` — *Done when:* a local answer prints, with latency
 - [ ] **P0.S5** `Embedder` port + Ollama `bge-m3` adapter + `rag embed "…"` — *Done when:* the vector dimension prints
 - [ ] **P0.S6** `doctor` checks Ollama, models, disk and config — *Done when:* a missing model shows red with the fix
 - [ ] **P0.S7** JSONL telemetry logger (stage, ms, tokens) — *Done when:* every LLM and embed call is logged

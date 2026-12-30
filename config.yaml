@@ -1,9 +1,10 @@
 ollama:
   base_url: http://localhost:11434
-  timeout_seconds: 30
+  timeout_seconds: 120
 
 llm:
-  model: llama3.1:8b
+  model: qwen3.5:4b
+  think: false  # reasoning models spend minutes on hidden thinking tokens
 
 embedder:
   model: bge-m3

@@ -24,6 +24,7 @@ class LLMSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     model: str = Field(min_length=1)
+    think: bool = False
 
 
 class EmbedderSettings(BaseModel):
