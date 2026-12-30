@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import time
-
 import httpx
 
+from rag.adapters.ollama._http import post_json
 from rag.config import AppSettings
 from rag.ports import LLMClient, LLMError, LLMResult
 
@@ -35,39 +34,20 @@ class OllamaLLMClient(LLMClient):
         )
 
     def generate(self, prompt: str) -> LLMResult:
-        url = f"{self._base_url}/api/generate"
         payload = {"model": self._model, "prompt": prompt, "stream": False, "think": self._think}
+        body, latency_ms = post_json(
+            self._client,
+            self._base_url,
+            "/api/generate",
+            payload,
+            model=self._model,
+            timeout_seconds=self._timeout_seconds,
+            error_cls=LLMError,
+        )
 
-        start = time.perf_counter()
-        try:
-            response = self._client.post(url, json=payload)
-        except httpx.TimeoutException as exc:
-            raise LLMError(
-                f"request to {self._base_url} timed out after "
-                f"{self._timeout_seconds}s; raise ollama.timeout_seconds in config.yaml"
-            ) from exc
-        except httpx.HTTPError as exc:
-            raise LLMError(
-                f"cannot reach Ollama at {self._base_url}: {exc}. Is `ollama serve` running?"
-            ) from exc
-        latency_ms = (time.perf_counter() - start) * 1000
-
-        if response.status_code == 404:
-            raise LLMError(
-                f"model '{self._model}' not found; run `ollama pull {self._model}`"
-            )
-        if not response.is_success:
-            raise LLMError(
-                f"Ollama returned HTTP {response.status_code}: {response.text[:200]}"
-            )
-
-        try:
-            body = response.json()
-            text = body["response"]
-        except (ValueError, KeyError, TypeError) as exc:
-            raise LLMError("malformed response from Ollama: missing 'response' field") from exc
+        text = body.get("response")
         if not isinstance(text, str):
-            raise LLMError("malformed response from Ollama: 'response' is not text")
+            raise LLMError("malformed response from Ollama: missing text 'response' field")
 
         return LLMResult(
             text=text,
