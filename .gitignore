@@ -11,3 +11,7 @@ wheels/
 
 # Local tooling
 .remember/
+.serena/
+
+# Graphify output (regenerate with `graphify update .`)
+graphify-out/

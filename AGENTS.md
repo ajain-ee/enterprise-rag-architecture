@@ -147,6 +147,17 @@ Before asking a human to review:
 - [ ] OpenSpec artifacts are complete and consistent.
 - [ ] ADRs are updated if the change affects architecture or tooling.
 
+## Agent Memory
+
+Cross-session project memory lives in `.agents/memory/` (Basic Memory project `enterprise-rag`, MCP server `basic-memory`). Notes are plain markdown and are committed with the repo. The search index is not stored here.
+
+- **Session start**: call `bm_recent` and `bm_search` (project `enterprise-rag`) for the task topic before asking the user to re-explain.
+- **Save with `bm_write`** when a decision is made, a bug root cause is found, a trade-off is chosen, or a story finishes. Use `- [decision]`, `- [issue]`, `- [todo]` observations and `[[wiki links]]` to related notes.
+- **Where facts belong**: architecture choices go in `docs/adr/`, requirements in `openspec/`, conventions here. Memory holds status, rationale, lessons and open threads.
+- **Never save**: secrets or credentials, raw RBI / CERT-In / 10-K text, or anything easily re-derived from the code.
+- **Code structure questions** ("what calls X?"): use the graphify graph in `graphify-out/` (`graphify query`, `graphify callers NAME`) before grepping widely. Refresh with `graphify update .`.
+- `.remember/` is a Claude Code-only auto-log and is gitignored. Do not rely on it from other tools.
+
 ## What Agents Should NOT Do
 
 - Do not add cloud-only dependencies without an ADR.
