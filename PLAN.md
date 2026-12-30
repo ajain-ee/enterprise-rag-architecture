@@ -47,22 +47,53 @@ Tag: `v0-foundations`
 
 ---
 
-## Phase 1 — Real Corpus Acquisition
-**Learning goal:** The corpus is immutable and can be rebuilt by anyone from a manifest.
-**Deliverable:** `rag corpus fetch` + `rag corpus verify` + `rag corpus stats`
+## Phase 1 — Data Platform Foundation (corpus acquisition)
+> **Amended 2026-12-30** (ADR-0007, Proposed). Phase 1 grew from a downloader into a small data platform for files and metadata. Stories from Phase 5 that work on the registry (dbt scaffolding, SCD2, incremental) moved here. See `docs/data-platform-scope.md`, `docs/architecture.md`, `docs/cloud-portability-map.md`.
+
+**Learning goal:** Ingest from different kinds of source into an immutable, versioned, governed store, using patterns that port to AWS, Azure or GCP.
+**Deliverable:** `rag corpus fetch` + `rag corpus verify` + `rag corpus stats` + `dbt build` over the registry
 
 | Tool | Capability used | Why |
 |---|---|---|
-| httpx | Downloads with retries | Real sources are flaky |
+| httpx | Downloads with retries, conditional GET | Real sources are flaky; hand-rolled first so the problems are felt |
 | hashlib | sha256 content addressing | Detects changes and tampering; enables incremental work later |
-| PyMuPDF | Page count, text-vs-scanned detection | Know your data before you parse it |
+| DuckDB | Registry store and local warehouse | SQL and Parquet with no server |
+| dbt-core + dbt-duckdb | Seeds, staging, tests, SCD2 snapshots, incremental, docs | Portable SQL contract and lineage |
+| pypdfium2 | Page count, text-vs-scanned detection | Permissive licence; know your data before you parse it |
+| dlt (spike) | Extract/load with state and schema evolution | Compare against the hand-rolled fetch |
+| Dagster (optional, time-boxed) | Asset-graph orchestration | Compare against the plain CLI flow |
 
-ADRs this phase: *Corpus scope (Track A first)* · *Immutable raw + manifest as source of truth*
+ADRs this phase: *Corpus scope (Track A first)* (0003) · *Immutable raw + registry as source of truth* (0004) · *SourceConnector and ObjectStore ports* (0005) · *PDF library and PdfParser port* (0006) · *Phase 1/4/5 redistribution* (0007)
 
-- [ ] **P1.S1** Choose ~25 RBI and CERT-In docs, including superseded pairs; write `manifest.csv` (you — domain judgement)
-- [ ] **P1.S2** `corpus fetch` → `data/raw/{active,superseded,restricted}/`, idempotent — *Done when:* a second run downloads nothing
-- [ ] **P1.S3** Record sha256 in a lockfile; `corpus verify` — *Done when:* an edited file is flagged
-- [ ] **P1.S4** `corpus stats`: pages, tables per doc, scanned pages — *Done when:* a profile table prints
+Sources for this phase: a **manual drop folder** (RBI / CERT-In PDFs downloaded in a browser) and the **EDGAR API**. No emulated enterprise sources.
+
+**1A — Scope and contracts**
+- [ ] **P1.S1** Choose ~25 RBI and CERT-In docs, including superseded pairs; hand-verify URLs and site terms; write `manifest.csv` with source, document_id, version, effective_date, relation (supersedes / amends / withdrawn), status, provenance and terms note (you — domain judgement)
+
+**1B — Landing and raw**
+- [ ] **P1.S2** `ObjectStore` port + local filesystem adapter (keys, not paths); contract tests, including an S3-style backend via moto — *Done when:* the same tests pass against both
+- [ ] **P1.S3** `SourceConnector` port + drop-folder connector → raw store keyed by sha256 — *Done when:* a second run stores nothing new
+- [ ] **P1.S4** Ingest gates (`%PDF` sniffing, opens, has pages) and quarantine with reason codes — *Done when:* an HTML file renamed `.pdf` lands in quarantine
+- [ ] **P1.S5** EDGAR connector (declared User-Agent, rate limit, conditional GET) — *Done when:* a filing is fetched idempotently through the same port
+
+**1C — Registry and integrity**
+- [ ] **P1.S6** DuckDB registry: documents, versions, fetch events; manifest loaded as intent
+- [ ] **P1.S7** Lockfile + `corpus verify` — *Done when:* an edited file is flagged
+
+**1D — dbt on the registry** *(moved from Phase 5)*
+- [ ] **P1.S8** `dbt init`; manifest as a seed; registry as a source; `stg_documents`
+- [ ] **P1.S9** Registry tests: valid status, hash length, supersedes target exists — *Done when:* you have seen a build fail on bad data
+- [ ] **P1.S10** SCD2 snapshot drives `status=active`
+- [ ] **P1.S11** Incremental model: only new or changed versions are processed
+- [ ] **P1.S12** `dbt docs`: lineage from manifest to registry to profile
+
+**1E — Profile and gates**
+- [ ] **P1.S13** `PdfParser` adapter on pypdfium2; `corpus stats`: pages and scanned pages per doc — *Done when:* a profile table prints (tables per doc moved to Phase 4)
+
+**1F — Orchestration and tool comparison**
+- [ ] **P1.S14** One CLI command runs fetch → verify → profile → `dbt build`
+- [ ] **P1.S15** dlt spike redoing P1.S5; write what it gave and what it cost
+- [ ] **P1.S16** (optional) Dagster asset graph over the same steps; the CLI path must still work alone
 
 Tag: `v1-corpus`
 
@@ -74,7 +105,7 @@ Tag: `v1-corpus`
 
 | Tool | Capability used | Why |
 |---|---|---|
-| PyMuPDF | Plain text extraction | The deliberately naive parser |
+| pypdfium2 | Plain text extraction | The deliberately naive parser |
 | Qdrant (local mode) | Vector store without Docker | Same API as the server and cloud versions; saves disk |
 | Ollama | Generation | — |
 
@@ -116,6 +147,8 @@ Tag: `v3-eval` · **Exit gate:** baseline Recall@10 and MRR per category recorde
 ---
 
 ## Phase 4 — Data Engineering I: Layout-Aware Parsing (Bronze)
+> **Amended 2026-12-30** (ADR-0007, Proposed). Narrowed to parsing only. The skip-unchanged logic is now a registry query, and the medallion ADR is largely settled by Phase 1.
+
 **Learning goal:** Structure is information. Tables and headings must survive parsing.
 **Deliverable:** `data/bronze/elements.parquet` + a side-by-side parse viewer
 
@@ -124,18 +157,23 @@ Tag: `v3-eval` · **Exit gate:** baseline Recall@10 and MRR per category recorde
 | Docling | Layout analysis, tables → Markdown, element types | Keeps reading order and tables |
 | Parquet (pyarrow) | Columnar bronze layer | The input dbt and Spark read |
 
-ADRs this phase: *Parser choice (Docling vs PyMuPDF)* · *Medallion layers on Parquet*
+ADRs this phase: *Parser choice (Docling vs pypdfium2)* · *Medallion layers on Parquet* (short confirmation of Phase 1 decisions)
 
-- [ ] **P4.S1** Parse one doc with Docling; compare with PyMuPDF output side by side
-- [ ] **P4.S2** Bronze schema: doc_id, page, order, element_type, text, table_md
-- [ ] **P4.S3** Batch parse with an sha-keyed cache — *Done when:* a rerun skips unchanged docs
+- [ ] **P4.S1** Parse one doc with Docling; compare with pypdfium2 output side by side
+- [ ] **P4.S2** Bronze schema: version_id, page, order, element_type, text, table_md, parser, config_hash
+- [ ] **P4.S3** Batch parse driven by the registry — *Done when:* a rerun skips versions that already have a bronze artifact
 - [ ] **P4.S4** Reindex from bronze, no cleaning yet → `rag compare naive bronze` (watch table questions)
+- [ ] **P4.S5** Extend the `PdfParser` port with Docling; benchmark parsers on the real PDFs
+- [ ] **P4.S6** OCR route for pages flagged scanned in Phase 1; check Hindi / bilingual extraction on RBI samples
+- [ ] **P4.S7** Tables per doc: Docling's count versus any cheap heuristic (moved from Phase 1)
 
 Tag: `v4-bronze`
 
 ---
 
 ## Phase 5 — Data Engineering II: dbt Silver & Gold
+> **Amended 2026-12-30** (ADR-0007, Proposed). Narrowed to text cleansing. Stories marked *moved* now live in Phase 1; the dbt project, registry models and SCD2 snapshot already exist when this phase starts.
+
 **Learning goal:** Data quality is a contract that is enforced *before* indexing.
 **Deliverable:** `dbt build` produces tested gold chunks-ready data; the lineage graph traces any chunk back to its PDF page
 
@@ -146,16 +184,16 @@ Tag: `v4-bronze`
 
 ADRs this phase: *dbt + DuckDB for transforms* · *Data contracts for RAG* · *Document versioning via SCD2 snapshots*
 
-- [ ] **P5.S1** `dbt init`; bronze as a source, manifest as a seed; first `dbt run`
+- [ ] **P5.S1** Add bronze as a dbt source and run the first element model (`dbt init` and the manifest seed moved to P1.S8)
 - [ ] **P5.S2** `stg_elements` staging model (typing, renaming)
 - [ ] **P5.S3** Silver: header/footer detection with window functions (you write the rule)
 - [ ] **P5.S4** Silver: normalization macros (hyphenation, ligatures, whitespace)
-- [ ] **P5.S5** Tests: not_null, accepted_values, custom token-length test — *Done when:* you've seen a build fail on bad data
+- [ ] **P5.S5** Text tests: not_null, accepted_values, custom token-length test (registry tests moved to P1.S9) — *Done when:* a build fails on bad text
 - [ ] **P5.S6** Gold: section path from the heading hierarchy
-- [ ] **P5.S7** Gold: join manifest metadata (status, role, effective_date)
-- [ ] **P5.S8** Snapshot (SCD2) drives `status=active`
-- [ ] **P5.S9** Incremental model: only changed docs are reprocessed
-- [ ] **P5.S10** `dbt docs`: trace one bad chunk back to its page
+- [ ] **P5.S7** Gold: join `dim_document` from the Phase 1 registry (status, role, effective_date)
+- ~~**P5.S8** SCD2 snapshot drives `status=active`~~ — *moved to P1.S10*
+- [ ] **P5.S9** Apply the Phase 1 incremental pattern to elements: only changed versions are reprocessed
+- [ ] **P5.S10** `dbt docs`: trace one bad chunk back to its page, through the registry (extends P1.S12)
 - [ ] **P5.S11** Reindex from gold → `rag compare bronze gold`
 
 Tag: `v5-dbt`
