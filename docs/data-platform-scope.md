@@ -185,7 +185,7 @@ redistribute PDFs (commit the manifest and lockfile, ignore the files); be polit
 2. One OpenSpec change per milestone versus an umbrella change (leaning per milestone).
 3. Dagster and dlt spikes inside Phase 1 (milestone 1F), or after dbt is in place.
 4. Whether `data/` PDFs are ignored by git (leaning yes) and where the lockfile lives.
-5. Whether to add `docs/` ADR stubs now: corpus scope, immutable raw plus registry, `SourceConnector`, `ObjectStore`, `PdfParser`, PDF library, and the process amendment.
+5. ADRs are drafted as Proposed: 0003 (corpus scope and storage model), 0004 (ingestion ports and PDF library), 0005 (phase redistribution). Keep ADRs few; merge related decisions.
 6. Manual check of candidate RBI and CERT-In URLs in a browser (needs a human).
 
 ## 11. Risks

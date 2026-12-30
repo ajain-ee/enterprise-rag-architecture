@@ -1,6 +1,6 @@
 # Corpus download guide (Track A seed set)
 
-The raw PDFs are **not committed** (`*.pdf` is git-ignored; see ADR-0003 and ADR-0004). Anyone
+The raw PDFs are **not committed** (`*.pdf` is git-ignored; see ADR-0003). Anyone
 setting up the project downloads the same 25 public documents and drops them into
 `data/landing/`. The pipeline later ingests them through the drop-folder connector.
 
@@ -126,7 +126,6 @@ If a file is flagged, delete it and download it again in a browser. Page counts 
 
 ## Related
 
-- `docs/adr/0003-corpus-scope.md` (access probe, site terms, scope)
-- `docs/adr/0004-immutable-raw-and-registry.md`
+- `docs/adr/0003-corpus-scope-and-storage-model.md` (access probe, site terms, scope, storage model)
 - `docs/data-platform-scope.md`
 - `PLAN.md` Phase 1

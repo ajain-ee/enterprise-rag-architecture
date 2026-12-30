@@ -48,7 +48,7 @@ Tag: `v0-foundations`
 ---
 
 ## Phase 1 — Data Platform Foundation (corpus acquisition)
-> **Amended 2026-12-30** (ADR-0007, Proposed). Phase 1 grew from a downloader into a small data platform for files and metadata. Stories from Phase 5 that work on the registry (dbt scaffolding, SCD2, incremental) moved here. See `docs/data-platform-scope.md`, `docs/architecture.md`, `docs/cloud-portability-map.md`.
+> **Amended 2026-12-30** (ADR-0005, Proposed). Phase 1 grew from a downloader into a small data platform for files and metadata. Stories from Phase 5 that work on the registry (dbt scaffolding, SCD2, incremental) moved here. See `docs/data-platform-scope.md`, `docs/architecture.md`, `docs/cloud-portability-map.md`.
 
 **Learning goal:** Ingest from different kinds of source into an immutable, versioned, governed store, using patterns that port to AWS, Azure or GCP.
 **Deliverable:** `rag corpus fetch` + `rag corpus verify` + `rag corpus stats` + `dbt build` over the registry
@@ -63,7 +63,7 @@ Tag: `v0-foundations`
 | dlt (spike) | Extract/load with state and schema evolution | Compare against the hand-rolled fetch |
 | Dagster (optional, time-boxed) | Asset-graph orchestration | Compare against the plain CLI flow |
 
-ADRs this phase: *Corpus scope (Track A first)* (0003) · *Immutable raw + registry as source of truth* (0004) · *SourceConnector and ObjectStore ports* (0005) · *PDF library and PdfParser port* (0006) · *Phase 1/4/5 redistribution* (0007)
+ADRs this phase: *Corpus scope and storage model* (0003) · *Ingestion ports and PDF library* (0004) · *Phase 1/4/5 redistribution* (0005)
 
 Sources for this phase: a **manual drop folder** (RBI / CERT-In PDFs downloaded in a browser) and the **EDGAR API**. No emulated enterprise sources.
 
@@ -148,7 +148,7 @@ Tag: `v3-eval` · **Exit gate:** baseline Recall@10 and MRR per category recorde
 ---
 
 ## Phase 4 — Data Engineering I: Layout-Aware Parsing (Bronze)
-> **Amended 2026-12-30** (ADR-0007, Proposed). Narrowed to parsing only. The skip-unchanged logic is now a registry query, and the medallion ADR is largely settled by Phase 1.
+> **Amended 2026-12-30** (ADR-0005, Proposed). Narrowed to parsing only. The skip-unchanged logic is now a registry query, and the medallion ADR is largely settled by Phase 1.
 
 **Learning goal:** Structure is information. Tables and headings must survive parsing.
 **Deliverable:** `data/bronze/elements.parquet` + a side-by-side parse viewer
@@ -173,7 +173,7 @@ Tag: `v4-bronze`
 ---
 
 ## Phase 5 — Data Engineering II: dbt Silver & Gold
-> **Amended 2026-12-30** (ADR-0007, Proposed). Narrowed to text cleansing. Stories marked *moved* now live in Phase 1; the dbt project, registry models and SCD2 snapshot already exist when this phase starts.
+> **Amended 2026-12-30** (ADR-0005, Proposed). Narrowed to text cleansing. Stories marked *moved* now live in Phase 1; the dbt project, registry models and SCD2 snapshot already exist when this phase starts.
 
 **Learning goal:** Data quality is a contract that is enforced *before* indexing.
 **Deliverable:** `dbt build` produces tested gold chunks-ready data; the lineage graph traces any chunk back to its PDF page
