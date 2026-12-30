@@ -34,7 +34,7 @@ Read these before proposing changes:
 | Reranker | TBD / optional | Provider port: `Reranker` |
 | Tests | pytest | Unit tests for every non-trivial module |
 | Evals | DeepEval + RAGAS | Phase 1 onward |
-| Telemetry | JSONL | Stage, latency, tokens in `results/runs.jsonl` |
+| Telemetry | JSONL | Per-call stage, latency, tokens in `results/calls.jsonl`; eval run records in `results/runs.jsonl` |
 
 ## Architecture
 

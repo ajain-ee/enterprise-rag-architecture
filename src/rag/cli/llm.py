@@ -7,10 +7,13 @@ import typer
 from rag.adapters.ollama import OllamaLLMClient
 from rag.config import ConfigError, load_config
 from rag.ports import LLMClient, LLMError
+from rag.telemetry import InstrumentedLLMClient, default_sink
 
 
 def _build_client(config: Path) -> LLMClient:
-    return OllamaLLMClient.from_settings(load_config(config))
+    settings = load_config(config)
+    inner = OllamaLLMClient.from_settings(settings)
+    return InstrumentedLLMClient(inner, default_sink(), settings.llm.model)
 
 
 def llm(

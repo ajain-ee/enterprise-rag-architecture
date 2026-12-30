@@ -7,10 +7,13 @@ import typer
 from rag.adapters.ollama import OllamaEmbedder
 from rag.config import ConfigError, load_config
 from rag.ports import Embedder, EmbedderError
+from rag.telemetry import InstrumentedEmbedder, default_sink
 
 
 def _build_embedder(config: Path) -> Embedder:
-    return OllamaEmbedder.from_settings(load_config(config))
+    settings = load_config(config)
+    inner = OllamaEmbedder.from_settings(settings)
+    return InstrumentedEmbedder(inner, default_sink(), settings.embedder.model)
 
 
 def embed(
