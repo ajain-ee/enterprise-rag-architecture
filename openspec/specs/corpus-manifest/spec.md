@@ -3,7 +3,6 @@
 ## Purpose
 TBD - created by archiving change p1-s1-manifest-csv. Update Purpose after archive.
 ## Requirements
-
 ### Requirement: Manifest file is committed with a fixed column contract
 The repository SHALL include `corpus/manifest.csv`, tracked by git, encoded as UTF-8 with LF line endings and one header row. The header SHALL contain exactly these columns in this order: `document_id`, `title`, `issuer`, `filename`, `source_page_url`, `source_pdf_url`, `issue_date`, `effective_date`, `version`, `relation`, `relates_to`, `status`, `retrieved_on`, `terms_note`.
 
@@ -31,15 +30,15 @@ The manifest SHALL contain one row for each of the 25 seed documents: 14 under `
 - **THEN** no value appears twice
 
 ### Requirement: Field values follow the documented vocabularies
-`issue_date` and `retrieved_on` SHALL be ISO 8601 dates (`YYYY-MM-DD`). `effective_date` SHALL be an ISO 8601 date or `TBC`. `status` SHALL be one of `active`, `superseded`, `withdrawn`, `restricted` or `TBC`. `relation` SHALL be `supersedes`, `amends` or empty. `source_page_url` and `source_pdf_url` SHALL be `http` or `https` URLs. `terms_note` SHALL be a key defined in `corpus/README.md`.
+`issue_date`, `effective_date` and `retrieved_on` SHALL be ISO 8601 dates (`YYYY-MM-DD`), and `effective_date` SHALL NOT be earlier than `issue_date`. `status` SHALL be one of `active`, `superseded`, `withdrawn` or `restricted`. `relation` SHALL be `supersedes`, `amends` or empty. `source_page_url` and `source_pdf_url` SHALL be `http` or `https` URLs. `terms_note` SHALL be a key defined in `corpus/README.md`: `RBI-COPYRIGHT-POLICY` or `CERTIN-TERMS-NO-LICENCE`.
 
 #### Scenario: Dates parse
-- **WHEN** each `issue_date` and `retrieved_on` value is parsed as an ISO date
-- **THEN** every value parses, and every `effective_date` either parses or equals `TBC`
+- **WHEN** each `issue_date`, `effective_date` and `retrieved_on` value is parsed as an ISO date
+- **THEN** every value parses and no `effective_date` is earlier than its `issue_date`
 
 #### Scenario: Unknown vocabulary is absent
 - **WHEN** the distinct `status` and `relation` values are listed
-- **THEN** `status` values are a subset of `active`, `superseded`, `withdrawn`, `restricted`, `TBC` and `relation` values are a subset of `supersedes`, `amends` and the empty string
+- **THEN** `status` values are a subset of `active`, `superseded`, `withdrawn`, `restricted` and `relation` values are a subset of `supersedes`, `amends` and the empty string
 
 ### Requirement: Relations are consistent and resolvable
 A row with a non-empty `relation` SHALL have a `relates_to` that equals the `document_id` of another row. A row with an empty `relation` SHALL have an empty `relates_to`. The `relation` SHALL be recorded on the newer document and point to the older one.
@@ -52,20 +51,10 @@ A row with a non-empty `relation` SHALL have a `relates_to` that equals the `doc
 - **WHEN** the rows for the known pairs are inspected
 - **THEN** `rbi-psl-md-2025` supersedes `rbi-psl-md-2020`, `rbi-kyc-md-2016` supersedes `rbi-kyc-mc-2015`, `rbi-digital-lending-directions-2025` supersedes `rbi-digital-lending-guidelines-2022`, `rbi-it-governance-md-2023` supersedes `rbi-nbfc-it-md-2017`, the three KYC amendment circulars amend `rbi-kyc-md-2016`, and `certin-directions-msme-extension-2022` amends `certin-directions-70b-2022`
 
-### Requirement: Judgement fields are flagged until a human confirms them
-`status` and `effective_date` SHALL hold the literal `TBC` for a document until a human has confirmed the value against the issuer's site. Facts read directly from the PDF or the download guide SHALL be pre-filled and SHALL NOT be left as `TBC`.
-
-#### Scenario: Unconfirmed rows are visibly flagged
-- **WHEN** a row's status has not been confirmed
-- **THEN** its `status` and `effective_date` both equal `TBC`
-
-#### Scenario: Confirmation removes the flag
-- **WHEN** a human confirms a row
-- **THEN** its `status` is one of `active`, `superseded`, `withdrawn` or `restricted` and its `effective_date` is an ISO date
-
 ### Requirement: Columns and vocabularies are documented beside the file
-The repository SHALL include `corpus/README.md` that describes each column, the allowed values, the meaning of `TBC`, the definition and read date of each `terms_note` key, and how a reviewer confirms a row.
+The repository SHALL include `corpus/README.md` that describes each column, the allowed values, the `effective_date` convention (the date the document takes effect; the issue date when the text says it applies immediately or states no other date; never the date a successor took effect), the definition and read date of each `terms_note` key, how a reviewer confirms a row, and the command that checks the file.
 
 #### Scenario: Every column is documented
 - **WHEN** `corpus/README.md` is read
-- **THEN** each of the fourteen column names appears with a description, and every `terms_note` value used in the manifest is defined
+- **THEN** each of the fourteen column names appears with a description, every `terms_note` value used in the manifest is defined, and `rag corpus manifest check` is named
+

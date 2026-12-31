@@ -20,22 +20,28 @@ Format: UTF-8, LF line endings, one header row, RFC 4180 quoting, empty string f
 | `source_page_url` | Issuer's page that links the document (the page to check status on). |
 | `source_pdf_url` | Direct PDF URL. RBI's cannot be fetched by script (bot-challenge page); download in a browser. |
 | `issue_date` | Date the document was issued, ISO 8601. Taken from page 1 unless listed under *Proxy issue dates* below. |
-| `effective_date` | Date the document takes effect, ISO 8601, or `TBC`. |
+| `effective_date` | Date the document takes effect, ISO 8601. Use the issue date when the text says it applies immediately or states no other date; never the date a successor took effect, and not a later "updated as on" date. Not earlier than `issue_date`. |
 | `version` | Free-text label, not parsed, e.g. `2025`, `v2.0`, `2016-updated-2025-08-14`. |
 | `relation` | How this document relates to `relates_to`: `supersedes` (replaces it) or `amends` (changes parts of it). Empty if neither. `withdrawn` is reserved and unused. |
 | `relates_to` | The `document_id` of the older or parent document. Empty when `relation` is empty. |
-| `status` | `active`, `superseded` (replaced by a newer document that is in this manifest), `withdrawn` (withdrawn by the issuer; any replacement is not in this manifest), `restricted`, or `TBC`. |
+| `status` | `active`, `superseded` (replaced by a newer document that is in this manifest), `withdrawn` (withdrawn by the issuer; any replacement is not in this manifest), `restricted`. A `superseded` row must be the `relates_to` target of a `supersedes` row; the target of a `supersedes` row must not be `active`. |
 | `retrieved_on` | Date the PDF was downloaded, ISO 8601. |
 | `terms_note` | Key into the table below. |
 
 The relation is recorded on the **newer** document and points to the older one. The older document's `status`
 becomes `superseded` (or `withdrawn`, if the issuer withdrew it) once confirmed.
 
-## `TBC` means "a human has not confirmed this yet"
+## Checking the file
 
-`status` and `effective_date` depend on each document's current state on the issuer's site, which cannot be read
-from the PDF. They hold `TBC` until a reviewer confirms them. Everything else is pre-filled from the PDF or the
-download guide.
+```
+uv run rag corpus manifest check          # validate corpus/manifest.csv
+uv run rag corpus manifest check --files  # also check every file exists under data/landing/
+```
+
+The check reports every problem in one run as `manifest.csv:<line>  <document_id>  <field>: <message>` and exits 1
+if there is any. It checks the file's consistency (vocabularies, dates, unique ids, relation targets), not whether a
+`status` is true: `status` and `effective_date` depend on the document's current state on the issuer's site, so a
+human confirms them before a row is added.
 
 ### How to confirm a row
 
@@ -45,7 +51,7 @@ download guide.
 3. Set `effective_date` from the document text (often "with effect from…" or the issue date if none is stated).
 4. For rows whose relation is marked below as *inferred*, check that the older and newer documents really
    supersede or amend each other, and correct `relation` / `relates_to` if not.
-5. Re-run the manifest check once it exists (P1.S1b).
+5. Run `uv run rag corpus manifest check` and fix anything it reports.
 
 ### Relation notes (checked 2026-12-31 against the PDFs and RBI pages)
 

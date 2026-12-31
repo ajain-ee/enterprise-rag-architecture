@@ -69,7 +69,7 @@ Sources for this phase: a **manual drop folder** (RBI / CERT-In PDFs downloaded 
 
 **1A — Scope and contracts**
 - [x] **P1.S1** Choose ~25 RBI and CERT-In docs, including superseded pairs; hand-verify URLs and site terms; write `corpus/manifest.csv` with source, document_id, version, effective_date, relation (supersedes / amends / withdrawn), status, provenance and terms note (you — domain judgement) — *Done when:* 25 rows exist and every row's file is in `data/landing/`
-- [ ] **P1.S1b** Manifest contract: `ManifestRow` Pydantic model, loader, `rag corpus manifest check` — *Done when:* an unknown status, a duplicate `document_id` or a `relates_to` pointing nowhere fails with the row and field named
+- [x] **P1.S1b** Manifest contract: `ManifestRow` Pydantic model, loader, `rag corpus manifest check` — *Done when:* an unknown status, a duplicate `document_id` or a `relates_to` pointing nowhere fails with the row and field named
 
 **1B — Landing and raw**
 - [ ] **P1.S2** `ObjectStore` port + local filesystem adapter (keys, not paths); contract tests, including an S3-style backend via moto — *Done when:* the same tests pass against both
