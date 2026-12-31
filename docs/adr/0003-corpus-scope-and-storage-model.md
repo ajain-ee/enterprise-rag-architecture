@@ -44,7 +44,7 @@ Takeaways: RBI's PDFs are not scriptable (and a `200` with `text/html` is exactl
 - **Raw bytes are immutable and content-addressed**: key `raw/<sha256>.<ext>`. Nothing is overwritten. A changed file is a new version.
 - **Four identities**: Source (where it came from), Document (logical identity), Version (one published state, identified by hash), Artifact (raw bytes and anything derived).
 - **Intent versus state.** `corpus/manifest.csv` is human-curated intent (what we want, status, `supersedes`, effective date, terms note), committed and kept apart from the git-ignored `data/` tree, and validated at load by a typed `ManifestRow` model (P1.S1b). The **registry** (DuckDB: documents, versions, fetch events) and a lockfile are machine-recorded fact.
-- **Manifest columns** include: source, document_id, version, effective_date, relation (`supersedes` | `amends` | `withdrawn`), status (`active` | `superseded` | `restricted`), provenance, terms note.
+- **Manifest columns** include: source, document_id, version, effective_date, relation (`supersedes` | `amends` | `withdrawn`), status (`active` | `superseded` | `withdrawn` | `restricted`; `withdrawn` added 2026-12-31 after RBI's KYC Master Direction page showed a Withdrawn watermark with no replacement in the corpus), provenance, terms note.
 - **Medallion layers**: raw, bronze, silver, gold (Parquet from Phase 4), each with a stated quality gate. Every artifact carries `version_id`, `parent_sha` and `produced_by` (tool, config hash).
 - **Failures go to quarantine** with a reason code; the run continues.
 - **Status is derived**, not edited: a dbt SCD2 snapshot over versions sets `status=active` (P1.S10).
