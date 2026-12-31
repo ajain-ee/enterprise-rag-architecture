@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from manifest_helpers import WriteManifest, make_row
 from typer.testing import CliRunner
 
 from rag.cli import app
-from manifest_helpers import WriteManifest, make_row
 
 runner = CliRunner()
 

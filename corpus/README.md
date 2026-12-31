@@ -95,3 +95,9 @@ republication will be a new version recorded by the registry (hash) and, if need
 | `CERTIN-TERMS-NO-LICENCE` | CERT-In's terms of use (`https://www.cert-in.org.in/s2cMainServlet?pageid=TERMSOFUSE`) cover external links and liability and state no reuse licence either way. Do not redistribute. | 2026-12-30 |
 
 This is orientation, not legal advice.
+
+## Registry
+
+`rag corpus registry sync` validates the manifest (same rules as `manifest check`) and loads it into the DuckDB registry at `data/registry.duckdb` (git-ignored; path set by `registry.path` in `config.yaml`, or `--registry`). It is idempotent and never deletes; documents removed from the manifest are reported, not dropped. `rag corpus registry show` lists each document with its latest version number and 12-character hash prefix.
+
+Tables: `documents` (manifest intent, with `manifest_version` and `manifest_status`), `versions` (one row per stored state: `version_no`, `sha256`, `size_bytes`, `object_key`, `created_at`) and `fetch_events` (one row per ingest observation). Only one process can write the file at a time.

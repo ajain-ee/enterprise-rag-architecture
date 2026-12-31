@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rag.core.corpus import MANIFEST_COLUMNS, TermsNote, load_manifest
 from manifest_helpers import WriteManifest, make_row
+
+from rag.core.corpus import MANIFEST_COLUMNS, TermsNote, load_manifest
 
 REPO = Path(__file__).resolve().parents[3]
 

@@ -23,7 +23,7 @@ Lineage / quality    dbt tests, OpenLineage  Glue DQ / DataZone       Purview   
 
 ## Portability rules
 
-1. **Keys, not paths.** Storage code takes object keys (`raw/<sha256>.pdf`) behind an
+1. **Keys, not paths.** Storage code takes object keys (`raw/rbi/<document_id>/v1.pdf`) behind an
    `ObjectStore` interface. Local filesystem is one implementation; S3 / ADLS / GCS are others.
 2. **SQL and open formats are the contract.** dbt, Parquet and Iceberg / Delta are accepted
    on every platform. Avoid vendor-specific storage formats.

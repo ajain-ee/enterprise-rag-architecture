@@ -23,7 +23,7 @@ def _now() -> str:
 def _safe_emit(sink: TelemetrySink, event: TelemetryEvent) -> None:
     try:
         sink.emit(event)
-    except Exception:  # noqa: BLE001 - telemetry must never break a model call
+    except Exception:
         logger.warning("telemetry sink failed", exc_info=True)
 
 

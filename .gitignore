@@ -21,3 +21,10 @@ graphify-out/
 
 # Local telemetry and eval run output
 results/
+
+# Local object store root (LocalFsStore)
+data/store/
+
+# Local registry (DuckDB; regenerable from manifest and raw store)
+data/registry.duckdb
+data/registry.duckdb.wal

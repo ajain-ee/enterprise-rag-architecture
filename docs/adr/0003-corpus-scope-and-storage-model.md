@@ -41,7 +41,7 @@ Takeaways: RBI's PDFs are not scriptable (and a `200` with `text/html` is exactl
 - **EDGAR etiquette**: a declared User-Agent with contact details and a request rate below the published fair-access limit.
 
 **Storage model**
-- **Raw bytes are immutable and content-addressed**: key `raw/<sha256>.<ext>`. Nothing is overwritten. A changed file is a new version.
+- **Raw bytes are immutable**: nothing is overwritten; a changed file is a new version. *Key scheme superseded by the 2026-12-31 amendment below (was `raw/<sha256>.<ext>`).*
 - **Four identities**: Source (where it came from), Document (logical identity), Version (one published state, identified by hash), Artifact (raw bytes and anything derived).
 - **Intent versus state.** `corpus/manifest.csv` is human-curated intent (what we want, status, `supersedes`, effective date, terms note), committed and kept apart from the git-ignored `data/` tree, and validated at load by a typed `ManifestRow` model (P1.S1b). The **registry** (DuckDB: documents, versions, fetch events) and a lockfile are machine-recorded fact.
 - **Manifest columns** include: source, document_id, version, effective_date, relation (`supersedes` | `amends` | `withdrawn`), status (`active` | `superseded` | `withdrawn` | `restricted`; `withdrawn` added 2026-12-31 after RBI's KYC Master Direction page showed a Withdrawn watermark with no replacement in the corpus), provenance, terms note.
@@ -55,7 +55,7 @@ Takeaways: RBI's PDFs are not scriptable (and a `200` with `text/html` is exactl
 - **Mock enterprise server, SFTP or SharePoint emulation.** Deferred, not rejected.
 - **Mutable folder tree `active/ superseded/ restricted/`** as in the original plan. Moving files to change status breaks immutability and loses history; status becomes a column.
 - **CSV manifest only.** No machine state, no history, no SQL.
-- **Parquet registry instead of DuckDB.** Viable and more portable as a file, but loses SQL and dbt convenience. Open decision; leaning DuckDB (decide at P1.S6).
+- **Parquet registry instead of DuckDB.** Viable and more portable as a file, but loses SQL and dbt convenience. Open decision; leaning DuckDB (decide at P1.S2b).
 - **A lakehouse table format now (Iceberg / Delta).** Deferred to an optional spike.
 
 ## Consequences
@@ -71,3 +71,33 @@ Takeaways: RBI's PDFs are not scriptable (and a `200` with `text/html` is exactl
 - A document replaced in place produces a new version, and the old one becomes `superseded` through the snapshot.
 - Any gold row can be joined back to a raw hash.
 - One EDGAR filing fetched through the same port as the drop folder.
+
+## Amendment: readable versioned keys, hash in the registry (2026-12-31)
+Taken while exploring P1.S3. The ADR status stays **Proposed**. This replaces the "content-addressed key" line in Storage model, the `raw/<sha256>` examples in ADR-0004, and the S2 sentence "keys are content hashes".
+
+- **Decision.** The raw object key is human-readable and versioned: `raw/<source>/<document_id>/v<N>.<ext>` (leaning; the exact form is fixed in the P1.S3 design). The **sha256 is the registry's job**: each `versions` row holds `document_id`, `version_no`, `sha256`, size, object key and fetch time.
+- **Idempotency** moves from `store.exists(hash key)` to a registry lookup: hash the incoming bytes, compare with the latest version of that document. Same hash: no put, no new version. Different hash: `v<N+1>`, `v<N>` stays readable.
+- **Order of stories.** The registry must exist before the first ingest, so the old P1.S6 is pulled forward as **P1.S2b**. P1.S7 `corpus verify` now also reconciles both ways (registry row without object, object without registry row).
+- **Why.** Readable bucket layout, prefix permissions and lifecycle rules by source, and the layout most enterprise data lakes use. The hash is still computed and recorded; it is just not the name.
+- **Ingest is matched to the manifest** (leaning): a landed file with no manifest row is reported as unregistered and not stored, because the key needs a `document_id`. Alternative: key by source locator and join to the manifest later. Settle in the P1.S3 design.
+
+### What this costs (accepted)
+- **Immutability becomes a discipline, not a property of the key.** A content-hash key cannot be overwritten with different bytes; a versioned key can, if ingest has a bug. Ingest must never `put` to an existing key. **Decided:** a conditional create, `put_if_absent` (S3 `If-None-Match`, local `O_EXCL`), is added to the `ObjectStore` port as the first task of the P1.S3 change, since S3 is its only user. It runs against both backends in the shared contract suite.
+- **Two places must agree** (object and registry). `corpus verify` (P1.S7) is now the reconciliation step, not only a tamper check. The committed lockfile is the independent record of expected hashes.
+- **No free dedup.** Two documents with identical bytes are stored twice.
+- **The registry is in the critical path** of ingest, so DuckDB is chosen earlier (P1.S2b). **Decided:** the registry is a concrete module in `core/corpus/`, not a port; a port is added only when a second backend is needed. The database file is `data/registry.duckdb`, git-ignored and regenerable from the manifest and the raw store.
+- **S3's evidence no longer comes from the store alone.** "Second run stores nothing" is shown by the registry plus the ingest report.
+
+### Decided at P1.S2b (2026-12-31)
+- **DuckDB is decided** (was "leaning"). `duckdb` is a runtime dependency: embedded and local, not cloud-only.
+- **Tables:** `documents` (manifest intent, one row per `document_id`), `versions` (`document_id`, `version_no`, `sha256`, `size_bytes`, `object_key`, `created_at`) and `fetch_events` (outcome, locator, optional document/version/hash). The manifest's `version` and `status` are stored as `manifest_version` and `manifest_status`, so they cannot be confused with the registry's own `version_no` or the status derived later (P1.S10).
+- **FK spike:** on duckdb 2.0.1 a real `versions -> documents` foreign key survives updates to non-key columns of a parent row, so the FK is kept.
+- **Not recoverable from the manifest alone:** the manifest restores `documents`, but version history exists only in the registry and the raw objects. A lost registry means re-deriving versions from raw objects (P1.S7 `corpus verify`).
+
+### Fallback
+If registry-authoritative identity proves fragile, the hybrid `raw/<source>/<document_id>/<sha256>.<ext>` restores never-overwrite for free while keeping the readable prefix.
+
+### Alternatives considered
+- **Hash as key** (the original decision). Cheapest for S3 and removes the drift risk, but unreadable keys and no prefix-based grouping. Not wrong; reversed for enterprise familiarity and browsability.
+- **Hash in object metadata or the S3 checksum field.** Rejected: the port is bytes-only, and local filesystem has no metadata, so the contract would differ per backend.
+- **Re-hash the stored object on every run.** Works with the current port but downloads everything per run.

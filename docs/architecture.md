@@ -14,7 +14,7 @@
 ║  ───────            ─────────────────        ───────────              ────────       ║
 ║  RBI/CERT-In  ┐     DropFolderConnector ┐                                            ║
 ║  (manual      │     EdgarConnector      ├──▶ gates ──▶ ObjectStore ──▶ DuckDB:       ║
-║   download)   ├──▶  HttpConnector       │   (%PDF,     raw/<sha256>    documents     ║
+║   download)   ├──▶  HttpConnector       │   (%PDF,     raw/<doc>/vN    documents     ║
 ║  EDGAR API    │     (where permitted)   ┘    size,     immutable       versions      ║
 ║  later: S3,   ┘          │                   hash)         │          fetch_events   ║
 ║  SharePoint              │              fail ▼             │              │          ║

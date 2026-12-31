@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rag.core.corpus import ManifestRow, check_files
 from manifest_helpers import make_row
+
+from rag.core.corpus import ManifestRow, check_files
 
 
 def _row(name: str, doc: str) -> ManifestRow:

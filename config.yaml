@@ -9,3 +9,10 @@ llm:
 embedder:
   model: bge-m3
  
+store:
+  backend: localfs
+  localfs:
+    root: data/store
+
+registry:
+  path: data/registry.duckdb

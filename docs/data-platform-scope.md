@@ -60,8 +60,8 @@ give the baseline, the failure diary and the measuring stick that P4 and P5 are 
 2. manifest.csv row: document_id, effective_date, relation=supersedes(prev), terms note
 3. DropFolderConnector.discover() lists it; fetch() reads bytes
 4. Gates: starts with %PDF, opens, >0 pages, size sane   (else -> quarantine + reason)
-5. sha256 computed; stored once at raw/<sha256>.pdf (never modified)
-6. Registry: document row (logical), version row (this hash), fetch_event row (when/how)
+5. sha256 computed and compared with the registry's latest version; if new, stored once at raw/rbi/<document_id>/vN.pdf (never overwritten)
+6. Registry: document row (logical), version row (N, this hash), fetch_event row (when/how)
 7. dbt: stg_documents, tests (valid status, supersedes target exists), SCD2 snapshot
         -> previous version becomes status=superseded, this one active
 8. Profile: pypdfium2 -> pages, scanned-page flags
@@ -110,7 +110,7 @@ with something coherent.
 
 | Pattern | What it means here |
 |---|---|
-| Immutable, content-addressed raw | Key = sha256; never overwrite; a changed file is a new version |
+| Immutable, versioned raw | Key = source/document/version; sha256 lives in the registry; never overwrite; a changed file is a new version |
 | Four identities | Source, Document, Version, Artifact are separate concepts |
 | Intent vs state | Humans curate `manifest.csv`; machines write the registry and lockfile |
 | Ports and adapters | `SourceConnector`, `ObjectStore`, `PdfParser` beside the existing four ports |

@@ -13,7 +13,7 @@ ADR-0001 put model-facing capabilities behind ports. Ingestion has the same need
 
 ## Decision
 - **`SourceConnector`** (`src/rag/ports/`): `discover()` returns candidate documents with metadata; `fetch(candidate)` returns bytes plus headers (ETag, Last-Modified, content type). Phase 1 adapters: drop folder and EDGAR. Connectors never write storage or the registry.
-- **`ObjectStore`** (`src/rag/ports/`): key-based `put`, `get`, `exists`, `list`, `delete`. Callers use keys such as `raw/<sha256>.pdf`, never filesystem paths. Phase 1 adapter: local filesystem. A contract test suite runs against the local adapter and an S3-style backend using **moto** in-process, so the port is not a thin wrapper over `pathlib`. A cloud-capable adapter (`fsspec` or Apache OpenDAL) is chosen when the first non-local adapter is written.
+- **`ObjectStore`** (`src/rag/ports/`): key-based `put`, `get`, `exists`, `list`, `delete`. Callers use keys such as `raw/rbi/<document_id>/v1.pdf` (see the ADR-0003 amendment of 2026-12-31), never filesystem paths. Phase 1 adapter: local filesystem. A contract test suite runs against the local adapter and an S3-style backend using **moto** in-process, so the port is not a thin wrapper over `pathlib`. A cloud-capable adapter (`fsspec` or Apache OpenDAL) is chosen when the first non-local adapter is written.
 - **`PdfParser`** (`src/rag/ports/`): the application sees pages and text, not library types. Phase 1 adapter: **`pypdfium2`** (BSD-3 / Apache-2.0 per PyPI, PDFium engine), introduced in P1.S4 because the ingest gates ("opens, has pages") need it; P1.S13 adds profiling on top. Phase 4 adds Docling (MIT), optionally Marker, behind the same port, with an OCR route for scanned pages.
 - **Drop PyMuPDF.** `pypdf` is redundant with pypdfium2 for these jobs; `pdfplumber` (MIT) is added only if a table heuristic is wanted.
 - **Tables per document is removed from Phase 1**: it cannot be measured reliably without a layout model, so it moves to Phase 4.
@@ -41,3 +41,18 @@ ADR-0001 put model-facing capabilities behind ports. Ingestion has the same need
 - The `ObjectStore` contract suite passes on the local adapter and on moto; no module outside the adapter touches storage paths.
 - A truncated PDF and an HTML file renamed `.pdf` both land in quarantine through the `PdfParser` gate.
 - `corpus stats` agrees with a hand-checked sample of about five documents; `uv.lock` contains no PyMuPDF.
+
+## Amendment: P1.S2 (`ObjectStore`), 2026-12-31
+Decisions taken while implementing `p1-s2-object-store-port`. The ADR status stays **Proposed**; it is accepted at P1.S4 when all three ports exist and the evidence list above can be checked, and `AGENTS.md` lists the new ports then.
+
+- **Contract port, not a thin S3 wrapper.** Callers catch `ObjectNotFound` and `ObjectStoreError`. Every mapped error is raised `from err`, so the provider exception stays in `__cause__`. Failures that are not a known category (missing bucket, access denied, throttling, timeouts, unreachable endpoint) are wrapped generically and never reported as "not found".
+- **Semantics follow S3 where it is well defined:** `put` overwrites (keys are content hashes, so the connector, not the store, polices different bytes under one key); `delete` of a missing key succeeds; `list` is a sorted plain string-prefix match.
+- **Bytes only.** Streaming, multipart, `stat`, checksums and metadata are deferred; at 25 PDFs and a few 10-Ks on 16 GB the memory assumption is acceptable. S7 (`corpus verify`) re-hashes via `get`.
+- **Key convention is a project rule** (`validate_key`), not an S3 requirement. `LocalFsStore` enforces it and checks its root (including symlinks); `S3ObjectStore` does not, and a test shows `raw//a` is stored.
+- **Reference remote adapter: boto3** (`adapters/s3/`), with a configurable endpoint. boto3 is a dependency but not cloud-only: it talks to any S3-compatible endpoint, and credentials come from its default chain, never from `config.yaml`.
+- **moto runs as a server** (`ThreadedMotoServer`, HTTP on localhost), not as a decorator. `@mock_aws` patches botocore in-process and would not serve s3fs (aiobotocore) or OpenDAL (Rust); an endpoint serves all of them.
+- **fsspec and OpenDAL are deferred** to an optional comparison spike (proposed as P1.S17, needs approval to edit `PLAN.md`). The shared contract suite is the harness: a new adapter is one more fixture parameter.
+- **Limits of the evidence.** moto differs from real S3 in consistency, IAM, throttling and latency. A green run shows our logic and the S3 API shape, not cloud readiness. Access-denied is not tested because it was not simulated.
+
+## Amendment: key scheme, 2026-12-31
+ADR-0003 now uses readable versioned keys with the sha256 in the registry. Effects on this ADR: the S2 remark that "keys are content hashes, so the connector polices different bytes under one key" no longer holds. The ingest step must never `put` to an existing key. A conditional-create method `put_if_absent` is added to `ObjectStore` in the P1.S3 change. The connector contract (`discover`, `fetch`, never writes storage or registry) is unchanged; the manifest match happens in the ingest step, not in the connector.

@@ -101,3 +101,42 @@ def test_unsafe_yaml_tag_is_not_executed(tmp_path: Path) -> None:
     text = VALID_YAML.replace("bge-m3", "!!python/object/apply:os.getcwd []")
     with pytest.raises(ConfigError, match="invalid YAML"):
         load_config(_write(tmp_path, text))
+
+
+def test_store_defaults_to_localfs(valid_path: Path) -> None:
+    settings = load_config(valid_path)
+
+    assert settings.store.backend == "localfs"
+    assert settings.store.localfs.root == Path("data/store")
+
+
+def test_valid_s3_store_loads(tmp_path: Path) -> None:
+    text = VALID_YAML + (
+        "store:\n  backend: s3\n  s3:\n    bucket: raw\n    endpoint_url: http://localhost:5000\n"
+    )
+
+    settings = load_config(_write(tmp_path, text))
+
+    assert settings.store.backend == "s3"
+    assert settings.store.s3 is not None
+    assert settings.store.s3.bucket == "raw"
+
+
+@pytest.mark.parametrize(
+    ("store_yaml", "expected"),
+    [
+        ("store:\n  backend: s3\n", "store.s3.bucket"),
+        ("store:\n  backend: s3\n  s3:\n    bucket: ''\n", "store.s3.bucket"),
+        ("store:\n  backend: gcs\n", "store.backend"),
+        (
+            "store:\n  backend: s3\n  s3:\n    bucket: b\n    endpoint_url: ftp://x\n",
+            "store.s3.endpoint_url",
+        ),
+        ("store:\n  backend: s3\n  s3:\n    bucket: b\n    access_key: k\n", "access_key"),
+    ],
+)
+def test_invalid_store_config_is_rejected(tmp_path: Path, store_yaml: str, expected: str) -> None:
+    with pytest.raises(ConfigError) as exc:
+        load_config(_write(tmp_path, VALID_YAML + store_yaml))
+
+    assert expected in str(exc.value)

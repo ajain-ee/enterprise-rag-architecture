@@ -3,10 +3,10 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
+from manifest_helpers import make_row
 from pydantic import ValidationError
 
 from rag.core.corpus import ManifestRow, Relation, Status
-from manifest_helpers import make_row
 
 
 def _fields(exc: ValidationError) -> str:

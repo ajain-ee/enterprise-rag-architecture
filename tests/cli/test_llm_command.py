@@ -1,11 +1,10 @@
 from __future__ import annotations
 
+import importlib
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
-
-import importlib
 
 from rag.cli import app
 from rag.ports import LLMClient, LLMError, LLMResult

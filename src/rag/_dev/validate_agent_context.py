@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
+
 def _find_repo_root() -> Path:
     """Walk up from this file until both AGENTS.md and CLAUDE.md are found."""
     start = Path(__file__).resolve().parent
