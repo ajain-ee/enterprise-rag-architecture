@@ -10,50 +10,14 @@ from types import TracebackType
 from typing import Any, Self
 
 import duckdb
+from alembic.util.exc import CommandError
+from sqlalchemy.exc import SQLAlchemyError
 
+from rag.core.corpus.errors import RegistryError
 from rag.core.corpus.manifest import ManifestRow
+from rag.core.corpus.migrate import MIGRATIONS_DIR, upgrade_to_head
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
-
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS documents (
-    document_id VARCHAR PRIMARY KEY,
-    title VARCHAR NOT NULL,
-    issuer VARCHAR NOT NULL,
-    filename VARCHAR NOT NULL,
-    source_page_url VARCHAR NOT NULL,
-    source_pdf_url VARCHAR NOT NULL,
-    issue_date DATE NOT NULL,
-    effective_date DATE NOT NULL,
-    manifest_version VARCHAR NOT NULL,
-    relation VARCHAR,
-    relates_to VARCHAR,
-    manifest_status VARCHAR NOT NULL,
-    retrieved_on DATE NOT NULL,
-    terms_note VARCHAR NOT NULL,
-    synced_at TIMESTAMP NOT NULL
-);
-CREATE TABLE IF NOT EXISTS versions (
-    document_id VARCHAR NOT NULL REFERENCES documents (document_id),
-    version_no INTEGER NOT NULL,
-    sha256 VARCHAR NOT NULL CHECK (length(sha256) = 64),
-    size_bytes BIGINT NOT NULL,
-    object_key VARCHAR NOT NULL,
-    created_at TIMESTAMP NOT NULL,
-    PRIMARY KEY (document_id, version_no)
-);
-CREATE SEQUENCE IF NOT EXISTS fetch_event_seq;
-CREATE TABLE IF NOT EXISTS fetch_events (
-    event_id BIGINT PRIMARY KEY DEFAULT nextval('fetch_event_seq'),
-    document_id VARCHAR,
-    locator VARCHAR NOT NULL,
-    outcome VARCHAR NOT NULL,
-    version_no INTEGER,
-    sha256 VARCHAR,
-    detail VARCHAR,
-    occurred_at TIMESTAMP NOT NULL
-);
-"""
 
 _DOC_COLUMNS = (
     "document_id",
@@ -72,10 +36,6 @@ _DOC_COLUMNS = (
     "terms_note",
 )
 _INTENT_COLUMNS = _DOC_COLUMNS[1:]
-
-
-class RegistryError(Exception):
-    """Any registry failure. The original DuckDB error, if any, is `__cause__`."""
 
 
 class UnknownDocument(RegistryError):
@@ -176,7 +136,7 @@ def _row_values(row: ManifestRow) -> tuple[Any, ...]:
     )
 
 
-def _wrap(err: duckdb.Error, path: str) -> RegistryError:
+def _wrap(err: Exception, path: str) -> RegistryError:
     text = str(err)
     if "lock" in text.lower():
         wrapped = RegistryError(f"registry is locked by another process: {path}")
@@ -188,19 +148,29 @@ def _wrap(err: duckdb.Error, path: str) -> RegistryError:
 class Registry:
     """DuckDB-backed record of documents (intent), versions (state) and fetch events."""
 
-    def __init__(self, path: Path | str, clock: Callable[[], datetime] = _utc_now) -> None:
+    def __init__(
+        self,
+        path: Path | str,
+        clock: Callable[[], datetime] = _utc_now,
+        *,
+        migrations_dir: Path = MIGRATIONS_DIR,
+    ) -> None:
         self._path = str(path)
         self._clock = clock
         if self._path != ":memory:":
             Path(self._path).parent.mkdir(parents=True, exist_ok=True)
         try:
-            self._conn = duckdb.connect(self._path)
-        except duckdb.Error as err:
-            raise _wrap(err, self._path) from err
-        try:
-            self._conn.execute(_SCHEMA)
-        except duckdb.Error as err:
-            self._conn.close()
+            if self._path == ":memory:":
+                self._conn = duckdb.connect(self._path)
+                try:
+                    upgrade_to_head(self._path, self._conn, migrations_dir)
+                except BaseException:
+                    self._conn.close()
+                    raise
+            else:
+                upgrade_to_head(self._path, None, migrations_dir)
+                self._conn = duckdb.connect(self._path)
+        except (duckdb.Error, SQLAlchemyError, CommandError) as err:
             raise _wrap(err, self._path) from err
 
     def __enter__(self) -> Self:

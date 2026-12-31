@@ -50,6 +50,7 @@ Tag: `v0-foundations`
 ## Phase 1 — Data Platform Foundation (corpus acquisition)
 > **Amended 2026-12-30** (ADR-0005, Proposed). Phase 1 grew from a downloader into a small data platform for files and metadata. Stories from Phase 5 that work on the registry (dbt scaffolding, SCD2, incremental) moved here. See `docs/data-platform-scope.md`, `docs/architecture.md`, `docs/cloud-portability-map.md`.
 > **Amended 2026-12-31** (ADR-0003 amendment, Proposed). Raw keys are readable and versioned (`raw/<source>/<document_id>/v<N>.<ext>`), not the sha256. The hash lives in the registry, so the registry moved ahead of the connector: old P1.S6 is now P1.S2b.
+> **Amended 2026-12-31** (ADR-0003 amendment, Proposed). Registry schema changes go through Alembic migrations (new story P1.S2c, before S3), because version history is not regenerable once S3 writes it.
 
 **Learning goal:** Ingest from different kinds of source into an immutable, versioned, governed store, using patterns that port to AWS, Azure or GCP.
 **Deliverable:** `rag corpus fetch` + `rag corpus verify` + `rag corpus stats` + `dbt build` over the registry
@@ -74,7 +75,8 @@ Sources for this phase: a **manual drop folder** (RBI / CERT-In PDFs downloaded 
 
 **1B — Landing and raw**
 - [x] **P1.S2** `ObjectStore` port + local filesystem adapter (keys, not paths); contract tests, including an S3-style backend via moto — *Done when:* the same tests pass against both
-- [ ] **P1.S2b** DuckDB registry as a concrete `core/corpus/` module at `data/registry.duckdb` (git-ignored), pulled forward from S6: documents, versions (`document_id`, `version_no`, `sha256`, size, object key, fetched_at), fetch events; manifest loaded as intent; `latest_version(document_id)` lookup — *Done when:* a version row can be written and read back, and the manifest's 25 rows load as documents
+- [x] **P1.S2b** DuckDB registry as a concrete `core/corpus/` module at `data/registry.duckdb` (git-ignored), pulled forward from S6: documents, versions (`document_id`, `version_no`, `sha256`, size, object key, fetched_at), fetch events; manifest loaded as intent; `latest_version(document_id)` lookup — *Done when:* a version row can be written and read back, and the manifest's 25 rows load as documents
+- [ ] **P1.S2c** Alembic migrations for the registry schema: revision `0001` is the S2b schema, upgrade on open, S2b files adopted by stamping, backup before migrating a populated file, newer schema refused — *Done when:* a test revision applies to a populated file without losing rows and leaves a backup, and an S2b-built file opens unchanged
 - [ ] **P1.S3** `SourceConnector` port + drop-folder connector + ingest step (first task: `put_if_absent` on `ObjectStore`, both backends): hash each file, compare with the registry's latest version, store only changed bytes under a readable versioned key — *Done when:* a second run stores nothing new and writes no new version; a file edited in place becomes `v2` and `v1` is still readable
 - [ ] **P1.S4** `PdfParser` port + pypdfium2 adapter (pulled forward from S13); ingest gates (`%PDF` sniffing, opens, has pages) and quarantine with reason codes — *Done when:* an HTML file renamed `.pdf` and a truncated PDF both land in quarantine
 - [ ] **P1.S5** EDGAR connector (declared User-Agent, rate limit, conditional GET) — *Done when:* a filing is fetched idempotently through the same port

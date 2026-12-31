@@ -94,6 +94,14 @@ Taken while exploring P1.S3. The ADR status stays **Proposed**. This replaces th
 - **FK spike:** on duckdb 2.0.1 a real `versions -> documents` foreign key survives updates to non-key columns of a parent row, so the FK is kept.
 - **Not recoverable from the manifest alone:** the manifest restores `documents`, but version history exists only in the registry and the raw objects. A lost registry means re-deriving versions from raw objects (P1.S7 `corpus verify`).
 
+### Decided at P1.S2c (2026-12-31): schema migrations with Alembic
+- **Decision.** Registry schema changes are Alembic revisions, hand-written SQL (no autogenerate, no ORM models), packaged in `src/rag/core/corpus/migrations/`. Revision `0001` is the P1.S2b schema. This replaces `CREATE TABLE IF NOT EXISTS`, which cannot change an existing table.
+- **Why now.** `versions` and `fetch_events` are not regenerable, so after S3 a schema change must not mean deleting the file.
+- **Behaviour.** The registry upgrades to the latest revision on open; S2b files are adopted by stamping `0001`; a populated file is copied to `<name>.bak-<revision>` before a pending revision is applied; a revision newer than the code is refused.
+- **Dependencies.** `alembic`, `sqlalchemy` and `duckdb-engine` are runtime dependencies (the CLI migrates on open). All are embedded and local, not cloud-only. SQLAlchemy stays inside the migration step; `Registry` still queries DuckDB directly.
+- **Alternatives considered.** A hand-rolled `schema_version` table with an ordered SQL list (no dependency, smaller); dbmate or yoyo (lighter tools). Alembic was chosen by the user as the industry-standard tool.
+- **Consequence for dbt (P1.S8).** The file also holds `alembic_version`; dbt sources must ignore it.
+
 ### Fallback
 If registry-authoritative identity proves fragile, the hybrid `raw/<source>/<document_id>/<sha256>.<ext>` restores never-overwrite for free while keeping the readable prefix.
 
