@@ -10,6 +10,7 @@ from rag.ports.object_store import (
     ObjectStoreError,
     validate_key,
 )
+from rag.ports.pdf_parser import PdfError, PdfParser
 from rag.ports.source_connector import (
     Candidate,
     FetchedItem,
@@ -34,6 +35,8 @@ __all__ = [
     "ObjectNotFound",
     "ObjectStore",
     "ObjectStoreError",
+    "PdfError",
+    "PdfParser",
     "SourceConnector",
     "SourceError",
     "SourceNotFound",

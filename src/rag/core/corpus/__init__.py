@@ -1,6 +1,13 @@
 from __future__ import annotations
 
-from rag.core.corpus.ingest import Gate, GateRejection, IngestResult, ItemResult, ingest
+from rag.core.corpus.ingest import (
+    Gate,
+    GateRejection,
+    IngestResult,
+    ItemResult,
+    QuarantineReason,
+    ingest,
+)
 from rag.core.corpus.manifest import (
     MANIFEST_COLUMNS,
     ManifestIssue,
@@ -33,6 +40,7 @@ __all__ = [
     "ItemResult",
     "ManifestIssue",
     "ManifestRow",
+    "QuarantineReason",
     "Registry",
     "RegistryError",
     "Relation",

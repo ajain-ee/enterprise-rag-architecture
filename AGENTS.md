@@ -63,6 +63,8 @@ All model-facing capabilities are hidden behind provider ports so we can swap lo
    └────────┘  └────────┘  └──────────┘    └──────────┘
 ```
 
+Ingestion ports (ADR-0004, Proposed) follow the same rules: `SourceConnector` (drop folder), `ObjectStore` (local filesystem, S3-style) and `PdfParser` (pypdfium2).
+
 Rules for ports:
 - Each port is a Python abstract base class or protocol in `src/rag/ports/`.
 - Implementations live in `src/rag/adapters/<provider>/`.

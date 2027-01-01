@@ -14,6 +14,7 @@ dependencies = [
     "duckdb-engine>=0.17.0",
     "httpx>=0.29.0",
     "pydantic>=2.14.4",
+    "pypdfium2>=5.16.1",
     "pyyaml>=6.0.5",
     "sqlalchemy>=2.1.10",
     "typer>=0.32.0",

@@ -4,6 +4,7 @@ import hashlib
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import PurePosixPath
 
 from rag.core.corpus.registry import (
@@ -16,11 +17,20 @@ from rag.ports.object_store import ObjectStore, ObjectStoreError
 from rag.ports.source_connector import Candidate, SourceConnector, SourceError
 
 
+class QuarantineReason(StrEnum):
+    """Stable codes for why a file was kept out of the corpus."""
+
+    NOT_PDF = "not_pdf"
+    UNREADABLE = "unreadable"
+    NO_PAGES = "no_pages"
+
+
 @dataclass(frozen=True)
 class GateRejection:
-    """A gate's verdict that a file must not be stored."""
+    """A gate's verdict that a file must be quarantined instead of stored."""
 
-    reason: str
+    code: QuarantineReason
+    message: str
 
 
 Gate = Callable[[Candidate, bytes], GateRejection | None]
@@ -57,12 +67,20 @@ class IngestResult:
         return self._count(FetchOutcome.UNREGISTERED)
 
     @property
+    def quarantined(self) -> int:
+        return self._count(FetchOutcome.QUARANTINED)
+
+    @property
     def failed(self) -> int:
         return self._count(FetchOutcome.FAILED)
 
     @property
     def unregistered_names(self) -> tuple[str, ...]:
         return tuple(i.name for i in self.items if i.outcome is FetchOutcome.UNREGISTERED)
+
+    @property
+    def quarantined_items(self) -> tuple[ItemResult, ...]:
+        return tuple(i for i in self.items if i.outcome is FetchOutcome.QUARANTINED)
 
     @property
     def failed_items(self) -> tuple[ItemResult, ...]:
@@ -73,8 +91,16 @@ def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _source_slug(document: DocumentRecord) -> str:
+    return re.sub(r"[^a-z0-9]", "", document.issuer.lower())
+
+
+def quarantine_key(document: DocumentRecord, sha256: str) -> str:
+    return f"quarantine/{_source_slug(document)}/{document.document_id}/{sha256}.bin"
+
+
 def object_key(document: DocumentRecord, version_no: int) -> str:
-    source = re.sub(r"[^a-z0-9]", "", document.issuer.lower())
+    source = _source_slug(document)
     ext = PurePosixPath(document.filename).suffix.lower().lstrip(".")
     return f"raw/{source}/{document.document_id}/v{version_no}.{ext}"
 
@@ -131,7 +157,7 @@ def _process(
     for gate in gates:
         rejection = gate(candidate, data)
         if rejection is not None:
-            return ItemResult(name, FetchOutcome.FAILED, doc_id, sha256=digest, detail=rejection.reason)
+            return _quarantine(store, document, name, data, digest, rejection)
     try:
         latest = registry.latest_version(doc_id)
         if latest is not None and latest.sha256 == digest:
@@ -165,3 +191,29 @@ def _process(
         return ItemResult(name, FetchOutcome.STORED, doc_id, recorded.version_no, digest, note)
     except (ObjectStoreError, RegistryError) as err:
         return ItemResult(name, FetchOutcome.FAILED, doc_id, sha256=digest, detail=str(err))
+
+
+def _quarantine(
+    store: ObjectStore,
+    document: DocumentRecord,
+    name: str,
+    data: bytes,
+    digest: str,
+    rejection: GateRejection,
+) -> ItemResult:
+    """Keep rejected bytes under a content-addressed key; never create a version.
+
+    The key holds our own hash, so an existing object means the same bytes were
+    quarantined before and is left alone.
+    """
+    try:
+        store.put_if_absent(quarantine_key(document, digest), data)
+    except ObjectStoreError as err:
+        return ItemResult(name, FetchOutcome.FAILED, document.document_id, sha256=digest, detail=str(err))
+    return ItemResult(
+        name,
+        FetchOutcome.QUARANTINED,
+        document.document_id,
+        sha256=digest,
+        detail=f"{rejection.code}: {rejection.message}",
+    )

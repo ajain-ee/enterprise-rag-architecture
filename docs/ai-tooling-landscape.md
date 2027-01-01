@@ -86,7 +86,7 @@ Our project is explicitly local-first: Ollama on an M2 Pro with 16 GB RAM, cloud
 | **Vector DB** | Qdrant (local), Chroma, LanceDB, Weaviate, Milvus Lite, sqlite-vss | Pinecone, Weaviate Cloud, Qdrant Cloud | Qdrant + provider port |
 | **Hybrid search** | Qdrant sparse vectors, BM25 (`rank-bm25`), SQLite FTS5 | Pinecone hybrid, Weaviate hybrid | Qdrant dense + BM25 / FTS5 |
 | **Rerankers** | FlashRank, sentence-transformers cross-encoders, Jina local | Cohere rerank, Voyage | Optional provider-ported reranker |
-| **Document parsing** | Docling, Marker, Unstructured, PyMuPDF, pypdf | Cloud OCR / layout APIs | To be evaluated in Phase 1 |
+| **Document parsing** | Docling, Marker, Unstructured, PyMuPDF, pypdf | Cloud OCR / layout APIs | `pypdfium2` in use since P1.S4 behind `PdfParser` (page count, ingest gates); PyMuPDF dropped (AGPL, ADR-0004); Docling and Marker evaluated in Phase 4 |
 | **Orchestration** | LangGraph, LlamaIndex Workflows, Temporal, plain Python | Same, plus cloud workflow services | LangGraph for agentic flows |
 | **Evaluation** | RAGAS, DeepEval, ARES, custom LLM-as-judge | Braintrust, LastMile | DeepEval + RAGAS locally |
 | **Observability** | LangSmith, Langfuse, OpenTelemetry + Phoenix | Same, plus cloud APM | JSONL telemetry + optional Langfuse |

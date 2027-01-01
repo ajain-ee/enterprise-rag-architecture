@@ -12,6 +12,7 @@ from rag.core.corpus import (
     DocumentRecord,
     FetchOutcome,
     GateRejection,
+    QuarantineReason,
     Registry,
     RegistryError,
     ingest,
@@ -387,7 +388,15 @@ def test_counts_match_events(reg, store, landing) -> None:
     assert len(reg.fetch_events()) == 4 + 4
 
 
-# ---- 3.7 gates --------------------------------------------------------------
+# ---- 3.1 gates and quarantine ------------------------------------------------
+
+
+def reject(code: QuarantineReason = QuarantineReason.NOT_PDF, message: str = "nope"):
+    return lambda _c, _d: GateRejection(code, message)
+
+
+def qkey(document_id: str, data: bytes, source: str = "rbi") -> str:
+    return f"quarantine/{source}/{document_id}/{sha(data)}.bin"
 
 
 def test_default_has_no_gates_and_stores_non_pdf_bytes(reg, store, landing) -> None:
@@ -396,16 +405,103 @@ def test_default_has_no_gates_and_stores_non_pdf_bytes(reg, store, landing) -> N
     assert run(reg, store, landing).stored == 1
 
 
-def test_rejecting_gate_blocks_the_write(reg, store, landing) -> None:
+def test_rejecting_gate_quarantines_and_blocks_raw(reg, store, landing) -> None:
     land(landing, A, b"x")
     land(landing, B, b"y")
 
-    result = run(reg, store, landing, gates=(lambda _c, _d: GateRejection("not-a-pdf"),))
+    result = run(reg, store, landing, gates=(reject(),))
 
-    assert result.failed == 2 and result.stored == 0
-    assert store.list("") == []
+    assert (result.quarantined, result.stored, result.failed) == (2, 0, 0)
+    assert not any(k.startswith("raw/") for k in store.list(""))
     assert reg.versions(A.document_id) == []
-    assert all("not-a-pdf" in (e.detail or "") for e in reg.fetch_events())
+    assert all(e.outcome is FetchOutcome.QUARANTINED for e in reg.fetch_events())
+
+
+def test_quarantine_object_holds_exact_bytes_and_event_has_code(reg, store, landing) -> None:
+    land(landing, A, b"<html>denied</html>")
+
+    run(reg, store, landing, gates=(reject(QuarantineReason.NOT_PDF, "no header"),))
+
+    assert store.get(qkey(A.document_id, b"<html>denied</html>")) == b"<html>denied</html>"
+    (event,) = reg.fetch_events()
+    assert event.outcome is FetchOutcome.QUARANTINED
+    assert event.detail == "not_pdf: no header"
+    assert event.document_id == A.document_id
+    assert event.sha256 == sha(b"<html>denied</html>")
+    assert event.version_no is None
+
+
+def test_source_slug_in_quarantine_key_matches_raw_rule(reg, store, landing) -> None:
+    cert = next(r for r in ROWS if r.issuer == "CERT-In")
+    land(landing, cert, b"bad")
+
+    run(reg, store, landing, gates=(reject(),))
+
+    assert store.list("quarantine/") == [qkey(cert.document_id, b"bad", "certin")]
+
+
+def test_same_bad_file_again_writes_nothing_new(reg, store, landing) -> None:
+    land(landing, A, b"bad")
+    run(reg, store, landing, gates=(reject(),))
+    before = store.list("")
+
+    result = run(reg, store, landing, gates=(reject(),))
+
+    assert result.quarantined == 1
+    assert store.list("") == before
+    assert [e.outcome for e in reg.fetch_events()] == [FetchOutcome.QUARANTINED] * 2
+
+
+def test_different_bad_bytes_do_not_overwrite(reg, store, landing) -> None:
+    land(landing, A, b"bad one")
+    run(reg, store, landing, gates=(reject(),))
+    land(landing, A, b"bad two")
+    run(reg, store, landing, gates=(reject(),))
+
+    assert store.get(qkey(A.document_id, b"bad one")) == b"bad one"
+    assert store.get(qkey(A.document_id, b"bad two")) == b"bad two"
+
+
+def test_corrected_file_ingests_as_v1_and_quarantine_remains(reg, store, landing) -> None:
+    land(landing, A, b"bad")
+    gate = lambda _c, d: GateRejection(QuarantineReason.NOT_PDF, "x") if d == b"bad" else None
+    run(reg, store, landing, gates=(gate,))
+    land(landing, A, b"good")
+
+    result = run(reg, store, landing, gates=(gate,))
+
+    assert result.stored == 1
+    assert reg.latest_version(A.document_id).version_no == 1
+    assert store.exists(qkey(A.document_id, b"bad"))
+
+
+def test_bad_file_after_v1_leaves_v1_intact(reg, store, landing) -> None:
+    land(landing, A, b"good")
+    run(reg, store, landing)
+    land(landing, A, b"bad")
+    gate = lambda _c, d: GateRejection(QuarantineReason.UNREADABLE, "x") if d == b"bad" else None
+
+    result = run(reg, store, landing, gates=(gate,))
+
+    assert result.quarantined == 1
+    assert reg.latest_version(A.document_id).version_no == 1
+    assert store.get(f"raw/rbi/{A.document_id}/v1.pdf") == b"good"
+    assert store.exists(qkey(A.document_id, b"bad"))
+
+
+def test_quarantine_write_failure_is_failed_with_no_event_of_quarantine(reg, store, landing) -> None:
+    land(landing, A, b"bad")
+
+    result = run(reg, store, landing, gates=(reject(),))  # baseline
+    assert result.quarantined == 1
+
+    land(landing, B, b"bad")
+    result = ingest(reg, FailingPutStore(store), DropFolderConnector(landing), gates=(reject(),))
+
+    failed = [i for i in result.items if i.outcome is FetchOutcome.FAILED]
+    assert {i.name for i in failed} == {A.filename, B.filename}
+    assert all("store down" in (i.detail or "") for i in failed)
+    assert len([e for e in reg.fetch_events() if e.outcome is FetchOutcome.QUARANTINED]) == 1
 
 
 def test_gates_run_in_order_and_stop_at_first_rejection(reg, store, landing) -> None:
@@ -414,7 +510,7 @@ def test_gates_run_in_order_and_stop_at_first_rejection(reg, store, landing) -> 
 
     def first(_c: Candidate, _d: bytes) -> GateRejection | None:
         calls.append("first")
-        return GateRejection("no")
+        return GateRejection(QuarantineReason.NOT_PDF, "no")
 
     def second(_c: Candidate, _d: bytes) -> GateRejection | None:
         calls.append("second")
@@ -431,3 +527,51 @@ def test_passing_gate_lets_the_file_through(reg, store, landing) -> None:
     result = run(reg, store, landing, gates=(lambda _c, _d: None,))
 
     assert result.stored == 1
+
+
+def test_gates_do_not_see_unregistered_files(reg, store, landing) -> None:
+    (landing / "rbi").mkdir(parents=True)
+    (landing / "rbi" / "stranger.pdf").write_bytes(b"x")
+    seen: list[str] = []
+
+    def gate(c: Candidate, _d: bytes) -> GateRejection | None:
+        seen.append(c.name)
+        return None
+
+    run(reg, store, landing, gates=(gate,))
+
+    assert seen == []
+
+
+def test_one_quarantined_among_three_does_not_stop_the_run(reg, store, landing) -> None:
+    for row in (A, B, C):
+        land(landing, row, b"ok")
+    land(landing, B, b"bad")
+    gate = lambda _c, d: GateRejection(QuarantineReason.NOT_PDF, "x") if d == b"bad" else None
+
+    result = run(reg, store, landing, gates=(gate,))
+
+    assert (result.stored, result.quarantined) == (2, 1)
+    assert len(reg.fetch_events()) == 3
+    assert [i.name for i in result.quarantined_items] == [B.filename]
+    assert result.quarantined_items[0].detail == "not_pdf: x"
+
+
+def test_counts_match_events_with_every_outcome(reg, store, landing) -> None:
+    land(landing, A, b"same")
+    land(landing, B, b"bad")
+    land(landing, C, b"other")
+    (landing / "rbi" / "stranger.pdf").write_bytes(b"x")
+    run(reg, store, landing)  # A, B, C stored
+    land(landing, B, b"bad2")
+    land(landing, C, b"\x00")
+    gate = lambda _c, d: GateRejection(QuarantineReason.NOT_PDF, "x") if d == b"bad2" else None
+    flaky = UnreadableConnector(DropFolderConnector(landing), C.filename)
+    before = len(reg.fetch_events())
+
+    result = ingest(reg, store, flaky, gates=(gate,))
+
+    assert (result.stored, result.unchanged, result.unregistered, result.quarantined, result.failed) == (
+        0, 1, 1, 1, 1,
+    )  # fmt: skip
+    assert len(reg.fetch_events()) - before == 4

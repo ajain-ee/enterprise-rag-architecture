@@ -6,6 +6,7 @@ import typer
 
 from rag.adapters.dropfolder import DropFolderConnector
 from rag.adapters.object_store_factory import build_object_store
+from rag.adapters.pypdfium2 import Pypdfium2PdfParser
 from rag.config import ConfigError, load_config
 from rag.core.corpus import (
     FetchOutcome,
@@ -16,6 +17,7 @@ from rag.core.corpus import (
     ingest,
     load_manifest,
 )
+from rag.core.corpus.gates import pdf_gates
 from rag.ports.object_store import ObjectStoreError
 from rag.ports.source_connector import SourceError
 
@@ -134,7 +136,7 @@ def corpus_ingest(
     try:
         store = build_object_store(settings.store)
         with Registry(path) as reg:
-            result = ingest(reg, store, DropFolderConnector(landing_dir))
+            result = ingest(reg, store, DropFolderConnector(landing_dir), gates=pdf_gates(Pypdfium2PdfParser()))
     except (RegistryError, SourceError, ObjectStoreError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
@@ -143,12 +145,13 @@ def corpus_ingest(
         parts = [item.outcome.value, item.name]
         if item.outcome in (FetchOutcome.STORED, FetchOutcome.UNCHANGED) and item.version_no is not None:
             parts.append(f"v{item.version_no}")
-        if item.detail and item.outcome in (FetchOutcome.STORED, FetchOutcome.FAILED):
+        if item.detail and item.outcome in (FetchOutcome.STORED, FetchOutcome.FAILED, FetchOutcome.QUARANTINED):
             parts.append(item.detail)
         typer.echo("  ".join(parts))
     typer.echo(
         f"stored {result.stored}, unchanged {result.unchanged}, unregistered {result.unregistered}, "
+        f"quarantined {result.quarantined}, "
         f"failed {result.failed}; {result.documents_without_file} document(s) with no file"
     )
-    if result.failed:
+    if result.failed or result.quarantined:
         raise typer.Exit(code=1)

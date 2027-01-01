@@ -65,3 +65,15 @@ Decisions taken while implementing `p1-s3-ingest-drop-folder`. The ADR status st
 - **Limit of the evidence.** The precondition was verified against moto 5.2.7 only (first put 200, second 412, original bytes intact). Real S3 and other S3-compatible servers are untested; one that ignores the header would overwrite.
 - **`SourceConnector`** as decided: `discover()` returns `Candidate(locator, name, size_bytes, modified_at)`, `fetch(candidate)` returns `FetchedItem(data, headers)`, failures are `SourceError` / `SourceNotFound` with `__cause__`. `name` is the relative path used for manifest matching; the match happens in the ingest step, not the connector.
 - **Drop-folder adapter** skips hidden files and directories (macOS leaves `.DS_Store`), skips symlinks that resolve outside the root, and raises `SourceError` for a missing root instead of returning an empty list.
+
+## Amendment: P1.S4 (`PdfParser`, gates, quarantine), 2027-01-01
+Decisions taken while implementing `p1-s4-pdf-parser-gates`. All three ports now exist, so `AGENTS.md` lists them. The ADR status stays **Proposed**: two evidence items above cannot be checked yet (EDGAR through the same pipeline is P1.S5; `corpus stats` against a hand-checked sample is P1.S13). Accept it at P1.S13.
+
+- **Evidence met at S4:** a truncated PDF and an HTML file renamed `.pdf` both land in quarantine through the `PdfParser` gates (tests, and a run of `rag corpus ingest` on a scratch landing folder, exit code 1). `uv.lock` has `pypdfium2` 5.16.1 and no PyMuPDF.
+- **`PdfParser` is `page_count(data) -> int` plus `PdfError`** (with `__cause__`). Text extraction is left to S13, when something consumes it.
+- **Gates, in order:** `not_pdf` (no `%PDF` in the first 1024 bytes), `unreadable` (the parser raises `PdfError`), `no_pages` (count below 1). They apply only to names ending `.pdf`, so HTML filings from S5 pass through.
+- **pdfium refuses zero-page documents** (checked with pypdfium2 5.16.1, including a hand-written empty page tree), so with this adapter they are quarantined as `unreadable`. `no_pages` is a port-level guarantee, tested with a fake parser.
+- **Quarantine is an object prefix plus a fetch event, not a table.** A rejected file is not a version. Bytes go to `quarantine/<source>/<document_id>/<sha256>.bin` with `put_if_absent`; a `quarantined` event carries `detail` as `<code>: <message>`. The hash in the key makes repeats idempotent. If the quarantine write fails the outcome is `failed`. No migration: `fetch_events.outcome` is an unconstrained `VARCHAR`.
+- **Exit code:** a quarantined file makes `rag corpus ingest` exit 1.
+- **Carried forward to S7:** `corpus verify` must treat `quarantine/` as expected, not as orphans.
+- **Not verified:** encrypted PDFs. pypdfium2 cannot write one, so there is no fixture; they should fail to open and be quarantined as `unreadable`.

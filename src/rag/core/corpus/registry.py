@@ -46,6 +46,7 @@ class FetchOutcome(StrEnum):
     STORED = "stored"
     UNCHANGED = "unchanged"
     UNREGISTERED = "unregistered"
+    QUARANTINED = "quarantined"
     FAILED = "failed"
 
 

@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from pdf_helpers import HTML_BYTES, make_pdf, truncated_pdf
 from typer.testing import CliRunner
 
 from rag.cli import app
@@ -55,22 +56,22 @@ def _objects(env: dict[str, Path]) -> list[str]:
 
 def test_first_ingest_stores_v1(env) -> None:
     _sync(env)
-    _land(env, A, b"%PDF a")
-    _land(env, B, b"%PDF b")
+    _land(env, A, make_pdf(1))
+    _land(env, B, make_pdf(2))
 
     result = _ingest(env)
 
     assert result.exit_code == 0, result.output
     assert result.output.count("stored") >= 3  # two lines plus the summary
     assert f"{A.filename}  v1" in result.output
-    assert "stored 2, unchanged 0, unregistered 0, failed 0" in result.output
+    assert "stored 2, unchanged 0, unregistered 0, quarantined 0, failed 0" in result.output
     assert "23 document(s) with no file" in result.output
     assert len(_objects(env)) == 2
 
 
 def test_second_run_is_a_noop(env) -> None:
     _sync(env)
-    _land(env, A, b"%PDF a")
+    _land(env, A, make_pdf(1))
     _ingest(env)
     before = _objects(env)
 
@@ -83,10 +84,10 @@ def test_second_run_is_a_noop(env) -> None:
 
 def test_edited_file_becomes_v2(env) -> None:
     _sync(env)
-    _land(env, A, b"one")
-    _land(env, B, b"two")
+    _land(env, A, make_pdf(1))
+    _land(env, B, make_pdf(2))
     _ingest(env)
-    _land(env, A, b"changed")
+    _land(env, A, make_pdf(3))
 
     result = _ingest(env)
 
@@ -126,8 +127,8 @@ def test_missing_landing_directory(env) -> None:
 
 def test_failed_file_sets_exit_code(env) -> None:
     _sync(env)
-    _land(env, A, b"mine")
-    _land(env, B, b"fine")
+    _land(env, A, make_pdf(1))
+    _land(env, B, make_pdf(2))
     key = env["store"] / "raw" / "rbi" / A.document_id / "v1.pdf"
     key.parent.mkdir(parents=True)
     key.write_bytes(b"someone else")
@@ -143,7 +144,7 @@ def test_failed_file_sets_exit_code(env) -> None:
 def test_registry_override_option(env, tmp_path: Path) -> None:
     other = tmp_path / "other.duckdb"
     runner.invoke(app, ["corpus", "registry", "sync", "--manifest", str(REAL), "--registry", str(other)])
-    _land(env, A, b"x")
+    _land(env, A, make_pdf(1))
 
     result = _ingest(env, "--registry", str(other))
 
@@ -172,3 +173,44 @@ def test_locked_registry_one_line_error(env) -> None:
         proc.stdin.write("\n")
         proc.stdin.flush()
         proc.wait(timeout=10)
+
+
+def test_html_renamed_pdf_is_quarantined_with_exit_one(env) -> None:
+    _sync(env)
+    _land(env, A, HTML_BYTES)
+    _land(env, B, make_pdf(1))
+
+    result = _ingest(env)
+
+    assert result.exit_code == 1
+    assert f"quarantined  {A.filename}  not_pdf: " in result.output
+    assert f"stored  {B.filename}  v1" in result.output
+    assert "quarantined 1" in result.output
+    objects = _objects(env)
+    assert any(o.startswith(f"quarantine/rbi/{A.document_id}/") and o.endswith(".bin") for o in objects)
+    assert not any(o.startswith(f"raw/rbi/{A.document_id}/") for o in objects)
+    with Registry(env["registry"]) as reg:
+        assert reg.latest_version(A.document_id) is None
+
+
+def test_truncated_pdf_is_quarantined_as_unreadable(env) -> None:
+    _sync(env)
+    _land(env, A, truncated_pdf())
+
+    result = _ingest(env)
+
+    assert result.exit_code == 1
+    assert f"quarantined  {A.filename}  unreadable: " in result.output
+    assert "Traceback" not in result.output
+
+
+def test_corrected_file_is_stored_on_the_next_run(env) -> None:
+    _sync(env)
+    _land(env, A, HTML_BYTES)
+    assert _ingest(env).exit_code == 1
+    _land(env, A, make_pdf(1))
+
+    result = _ingest(env)
+
+    assert result.exit_code == 0
+    assert f"stored  {A.filename}  v1" in result.output

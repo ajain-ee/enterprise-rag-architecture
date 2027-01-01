@@ -26,3 +26,22 @@ def test_bad_hash_rejected() -> None:
         with pytest.raises(ValueError):
             reg.record_fetch_event("l", FetchOutcome.STORED, sha256="short")
         assert reg.fetch_events() == []
+
+
+def test_quarantined_event_round_trips() -> None:
+    with Registry(":memory:") as reg:
+        reg.record_fetch_event(
+            "l", FetchOutcome.QUARANTINED, document_id="d", sha256=HASH_A, detail="not_pdf: no header"
+        )
+        (event,) = reg.fetch_events()
+        assert event.outcome is FetchOutcome.QUARANTINED
+        assert event.detail == "not_pdf: no header"
+        assert event.version_no is None
+
+
+def test_quarantined_event_in_file_migrated_to_0001(tmp_path) -> None:
+    path = tmp_path / "r.duckdb"
+    with Registry(path) as reg:
+        reg.record_fetch_event("l", FetchOutcome.QUARANTINED, sha256=HASH_A)
+    with Registry(path) as reg:
+        assert [e.outcome for e in reg.fetch_events()] == [FetchOutcome.QUARANTINED]

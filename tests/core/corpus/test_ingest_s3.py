@@ -73,3 +73,24 @@ def test_orphan_with_matching_bytes_is_adopted_on_s3(reg, store, tmp_path: Path)
     assert result.stored == 1
     assert "adopted" in (result.items[0].detail or "")
     assert reg.latest_version(A.document_id).object_key == key
+
+
+def test_quarantine_and_repeat_on_s3(reg, store, tmp_path: Path) -> None:
+    from rag.adapters.pypdfium2 import Pypdfium2PdfParser
+    from rag.core.corpus.gates import pdf_gates
+
+    landing = tmp_path / "landing"
+    connector = DropFolderConnector(landing)
+    gates = pdf_gates(Pypdfium2PdfParser())
+    bad = b"<html>denied</html>"
+    _land(landing, bad)
+
+    first = ingest(reg, store, connector, gates=gates)
+    second = ingest(reg, store, connector, gates=gates)
+
+    key = f"quarantine/rbi/{A.document_id}/{hashlib.sha256(bad).hexdigest()}.bin"
+    assert (first.quarantined, second.quarantined) == (1, 1)
+    assert store.list("") == [key]
+    assert store.get(key) == bad
+    assert reg.versions(A.document_id) == []
+    assert [e.outcome for e in reg.fetch_events()] == [FetchOutcome.QUARANTINED] * 2
