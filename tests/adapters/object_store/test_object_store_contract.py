@@ -49,6 +49,41 @@ def test_put_overwrites(object_store: ObjectStore) -> None:
     assert object_store.get("raw/a") == b"two"
 
 
+def test_put_if_absent_creates_free_key(object_store: ObjectStore) -> None:
+    assert object_store.put_if_absent("raw/a", b"one") is True
+
+    assert object_store.get("raw/a") == b"one"
+
+
+def test_put_if_absent_does_not_replace(object_store: ObjectStore) -> None:
+    assert object_store.put_if_absent("raw/a", b"one") is True
+    assert object_store.put_if_absent("raw/a", b"two") is False
+
+    assert object_store.get("raw/a") == b"one"
+
+
+def test_put_if_absent_respects_key_from_plain_put(object_store: ObjectStore) -> None:
+    object_store.put("raw/a", b"one")
+
+    assert object_store.put_if_absent("raw/a", b"two") is False
+    assert object_store.get("raw/a") == b"one"
+
+
+def test_put_if_absent_stores_empty_data(object_store: ObjectStore) -> None:
+    assert object_store.put_if_absent("raw/empty", b"") is True
+
+    assert object_store.exists("raw/empty")
+    assert object_store.get("raw/empty") == b""
+
+
+def test_put_if_absent_after_delete_creates_again(object_store: ObjectStore) -> None:
+    assert object_store.put_if_absent("raw/a", b"one") is True
+    object_store.delete("raw/a")
+
+    assert object_store.put_if_absent("raw/a", b"two") is True
+    assert object_store.get("raw/a") == b"two"
+
+
 def test_delete_missing_is_silent(object_store: ObjectStore) -> None:
     object_store.delete("raw/never-written")
 

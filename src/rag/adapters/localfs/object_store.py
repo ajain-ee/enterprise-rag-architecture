@@ -44,6 +44,25 @@ class LocalFsStore(ObjectStore):
             if tmp_name is not None:
                 Path(tmp_name).unlink(missing_ok=True)
 
+    def put_if_absent(self, key: str, data: bytes) -> bool:
+        path = self._path(key)
+        tmp_name: str | None = None
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=_TMP_PREFIX)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+            try:
+                os.link(tmp_name, path)
+            except FileExistsError:
+                return False
+            return True
+        except OSError as err:
+            raise ObjectStoreError(f"put_if_absent failed for {key!r}: {err}") from err
+        finally:
+            if tmp_name is not None:
+                Path(tmp_name).unlink(missing_ok=True)
+
     def get(self, key: str) -> bytes:
         path = self._path(key)
         try:

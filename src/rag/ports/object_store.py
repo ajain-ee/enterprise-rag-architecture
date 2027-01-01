@@ -44,6 +44,15 @@ class ObjectStore(ABC):
         """Store ``data`` under ``key``, replacing any existing object."""
 
     @abstractmethod
+    def put_if_absent(self, key: str, data: bytes) -> bool:
+        """Store ``data`` under ``key`` only if no object exists there.
+
+        Returns ``True`` if the object was created, ``False`` if the key already
+        held an object (which is left unchanged). The check and the write are one
+        atomic operation. Any other failure raises ``ObjectStoreError``.
+        """
+
+    @abstractmethod
     def get(self, key: str) -> bytes:
         """Return the bytes under ``key``. Raises ``ObjectNotFound`` if missing."""
 

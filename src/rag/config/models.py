@@ -72,6 +72,19 @@ class RegistrySettings(BaseModel):
         return value
 
 
+class IngestSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    landing_dir: Path = Path("data/landing")
+
+    @field_validator("landing_dir", mode="before")
+    @classmethod
+    def _not_empty(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            raise ValueError("must not be empty")
+        return value
+
+
 class StoreSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -94,3 +107,4 @@ class AppSettings(BaseModel):
     embedder: EmbedderSettings
     store: StoreSettings = StoreSettings()
     registry: RegistrySettings = RegistrySettings()
+    ingest: IngestSettings = IngestSettings()

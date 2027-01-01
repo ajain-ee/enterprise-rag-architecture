@@ -85,3 +85,37 @@ def test_permission_failure_is_wrapped(store: LocalFsStore, tmp_path: Path) -> N
         root.chmod(0o700)
 
     assert isinstance(exc.value.__cause__, OSError)
+
+
+def test_put_if_absent_failure_mid_write_leaves_nothing(
+    store: LocalFsStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(*_args: object, **_kwargs: object) -> None:
+        raise OSError("disk went away")
+
+    monkeypatch.setattr(os, "link", boom)
+    with pytest.raises(ObjectStoreError) as exc:
+        store.put_if_absent("raw/a", b"new")
+    monkeypatch.undo()
+
+    assert isinstance(exc.value.__cause__, OSError)
+    assert not store.exists("raw/a")
+    assert store.list("") == []
+    assert [p.name for p in (tmp_path / "store" / "raw").iterdir()] == []
+
+
+def test_put_if_absent_losing_create_leaves_no_temp_file(store: LocalFsStore, tmp_path: Path) -> None:
+    store.put("raw/a", b"original")
+
+    assert store.put_if_absent("raw/a", b"other") is False
+
+    assert store.get("raw/a") == b"original"
+    assert [p.name for p in (tmp_path / "store" / "raw").iterdir()] == ["a"]
+
+
+@pytest.mark.parametrize("key", ["../outside", "raw/../../outside", "/abs", "", "raw//a", "a\\b"])
+def test_put_if_absent_rejects_unsafe_keys(store: LocalFsStore, tmp_path: Path, key: str) -> None:
+    with pytest.raises(InvalidKey):
+        store.put_if_absent(key, b"x")
+
+    assert not (tmp_path / "outside").exists()

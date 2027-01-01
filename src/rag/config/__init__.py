@@ -4,6 +4,7 @@ from rag.config.loader import ConfigError, load_config
 from rag.config.models import (
     AppSettings,
     EmbedderSettings,
+    IngestSettings,
     LLMSettings,
     LocalFsSettings,
     OllamaSettings,
@@ -16,6 +17,7 @@ __all__ = [
     "AppSettings",
     "ConfigError",
     "EmbedderSettings",
+    "IngestSettings",
     "LLMSettings",
     "LocalFsSettings",
     "OllamaSettings",

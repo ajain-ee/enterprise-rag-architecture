@@ -9,7 +9,7 @@ ALLOWED_THIRD_PARTY: set[str] = set()
 
 
 def test_ports_import_no_provider_library() -> None:
-    stdlib = {"__future__", "abc", "dataclasses", "typing", "rag"}
+    stdlib = {"__future__", "abc", "collections", "dataclasses", "datetime", "typing", "rag"}
     package_dir = Path(rag.ports.__file__).parent
     for path in package_dir.glob("*.py"):
         tree = ast.parse(path.read_text())

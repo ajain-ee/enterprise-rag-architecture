@@ -4,14 +4,20 @@ from pathlib import Path
 
 import typer
 
+from rag.adapters.dropfolder import DropFolderConnector
+from rag.adapters.object_store_factory import build_object_store
 from rag.config import ConfigError, load_config
 from rag.core.corpus import (
+    FetchOutcome,
     ManifestIssue,
     Registry,
     RegistryError,
     check_files,
+    ingest,
     load_manifest,
 )
+from rag.ports.object_store import ObjectStoreError
+from rag.ports.source_connector import SourceError
 
 corpus_app = typer.Typer(name="corpus", help="Corpus manifest and landing checks.", no_args_is_help=True)
 manifest_app = typer.Typer(name="manifest", help="Validate corpus/manifest.csv.", no_args_is_help=True)
@@ -106,3 +112,43 @@ def registry_show(
         raise typer.Exit(code=1) from exc
     for line in lines:
         typer.echo(line)
+
+
+@corpus_app.command("ingest")
+def corpus_ingest(
+    registry: Path | None = typer.Option(None, "--registry", help="Registry file (default: from config)."),
+    landing: Path | None = typer.Option(None, "--landing", help="Landing directory (default: from config)."),
+    config: Path = typer.Option(Path("config.yaml"), "--config", help="Path to config file."),
+) -> None:
+    """Store changed files from the landing directory as the next version of their document."""
+    try:
+        settings = load_config(config)
+    except ConfigError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    path = registry if registry is not None else settings.registry.path
+    landing_dir = landing if landing is not None else settings.ingest.landing_dir
+    if not path.is_file():
+        typer.echo(f"no registry at {path}; run `rag corpus registry sync` first")
+        raise typer.Exit(code=1)
+    try:
+        store = build_object_store(settings.store)
+        with Registry(path) as reg:
+            result = ingest(reg, store, DropFolderConnector(landing_dir))
+    except (RegistryError, SourceError, ObjectStoreError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    for item in result.items:
+        parts = [item.outcome.value, item.name]
+        if item.outcome in (FetchOutcome.STORED, FetchOutcome.UNCHANGED) and item.version_no is not None:
+            parts.append(f"v{item.version_no}")
+        if item.detail and item.outcome in (FetchOutcome.STORED, FetchOutcome.FAILED):
+            parts.append(item.detail)
+        typer.echo("  ".join(parts))
+    typer.echo(
+        f"stored {result.stored}, unchanged {result.unchanged}, unregistered {result.unregistered}, "
+        f"failed {result.failed}; {result.documents_without_file} document(s) with no file"
+    )
+    if result.failed:
+        raise typer.Exit(code=1)

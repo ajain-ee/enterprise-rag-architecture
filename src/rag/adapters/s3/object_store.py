@@ -24,6 +24,17 @@ class S3ObjectStore(ObjectStore):
         except (ClientError, BotoCoreError) as err:
             raise ObjectStoreError(f"put failed for {key!r}: {err}") from err
 
+    def put_if_absent(self, key: str, data: bytes) -> bool:
+        try:
+            self._client.put_object(Bucket=self._bucket, Key=key, Body=data, IfNoneMatch="*")
+        except ClientError as err:
+            if err.response.get("Error", {}).get("Code") == "PreconditionFailed":
+                return False
+            raise ObjectStoreError(f"put_if_absent failed for {key!r}: {err}") from err
+        except BotoCoreError as err:
+            raise ObjectStoreError(f"put_if_absent failed for {key!r}: {err}") from err
+        return True
+
     def get(self, key: str) -> bytes:
         try:
             response = self._client.get_object(Bucket=self._bucket, Key=key)

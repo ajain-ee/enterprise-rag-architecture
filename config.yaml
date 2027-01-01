@@ -16,3 +16,6 @@ store:
 
 registry:
   path: data/registry.duckdb
+
+ingest:
+  landing_dir: data/landing

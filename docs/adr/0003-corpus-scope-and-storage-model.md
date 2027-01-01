@@ -109,3 +109,14 @@ If registry-authoritative identity proves fragile, the hybrid `raw/<source>/<doc
 - **Hash as key** (the original decision). Cheapest for S3 and removes the drift risk, but unreadable keys and no prefix-based grouping. Not wrong; reversed for enterprise familiarity and browsability.
 - **Hash in object metadata or the S3 checksum field.** Rejected: the port is bytes-only, and local filesystem has no metadata, so the contract would differ per backend.
 - **Re-hash the stored object on every run.** Works with the current port but downloads everything per run.
+
+## Amendment: P1.S3 ingest decisions (2027-01-01)
+Decisions taken while implementing `p1-s3-ingest-drop-folder`. The ADR status stays **Proposed**. They settle the open points in the 2026-12-31 key-scheme amendment.
+
+- **Key.** `raw/<source>/<document_id>/v<N>.<ext>`. `<source>` is the issuer lowercased with non-alphanumerics removed (`rbi`, `certin`); `<ext>` is the manifest `filename` suffix, lowercased, not sniffed.
+- **Match rule.** A landed file is matched to a registry document when its path relative to the landing directory equals the manifest `filename` exactly (case-sensitive, no fuzzy rule). A file with no match is reported as `unregistered` and not stored. Manifest documents with no file are counted, not an error.
+- **Ordering.** Bytes first, registry row last. The row is the commit point, so a crash leaves at worst an unrecorded object, never a row pointing at nothing.
+- **Interrupted runs heal.** If the next key already holds an object, ingest hashes it: equal bytes are adopted (version recorded, no write), different bytes fail the file and the object is never overwritten. A leftover with different bytes blocks that file until it is deleted by hand; the failure message says so. `corpus verify` (P1.S7) will list such objects.
+- **Every candidate gets exactly one fetch event**, including `unchanged`. Versions describe what exists; events describe what happened.
+- **Gates seam.** The ingest step takes an ordered list of gate callables, empty in S3. P1.S4 fills it and adds the quarantine outcome.
+- **Evidence.** The real 25-file landing folder was ingested into a scratch store: 25 stored, a second run stored nothing, an in-place edit became `v2` with `v1` byte-identical to the original, a conflicting orphan failed untouched, a matching orphan was adopted.

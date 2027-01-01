@@ -56,3 +56,12 @@ Decisions taken while implementing `p1-s2-object-store-port`. The ADR status sta
 
 ## Amendment: key scheme, 2026-12-31
 ADR-0003 now uses readable versioned keys with the sha256 in the registry. Effects on this ADR: the S2 remark that "keys are content hashes, so the connector polices different bytes under one key" no longer holds. The ingest step must never `put` to an existing key. A conditional-create method `put_if_absent` is added to `ObjectStore` in the P1.S3 change. The connector contract (`discover`, `fetch`, never writes storage or registry) is unchanged; the manifest match happens in the ingest step, not in the connector.
+
+## Amendment: P1.S3 (`SourceConnector`, `put_if_absent`), 2027-01-01
+Decisions taken while implementing `p1-s3-ingest-drop-folder`. The ADR status stays **Proposed**; `AGENTS.md` still gets the new ports when the ADR is accepted at P1.S4.
+
+- **`put_if_absent(key, data) -> bool`** on `ObjectStore`: `True` if created, `False` if the key already held an object (left unchanged). "Exists" is a normal outcome, not an exception, because only the caller holding the hash can tell an interrupted earlier run from a conflict. Other failures raise `ObjectStoreError`.
+- **Local mechanism:** temp file in the target directory, then `os.link` to the final name, which fails if the name exists; the content is complete before the name appears. **S3 mechanism:** one `PutObject` with `If-None-Match: *`; a `412 PreconditionFailed` maps to `False`, any other error (including a `409` from racing writers on real S3) is an error, never `False`.
+- **Limit of the evidence.** The precondition was verified against moto 5.2.7 only (first put 200, second 412, original bytes intact). Real S3 and other S3-compatible servers are untested; one that ignores the header would overwrite.
+- **`SourceConnector`** as decided: `discover()` returns `Candidate(locator, name, size_bytes, modified_at)`, `fetch(candidate)` returns `FetchedItem(data, headers)`, failures are `SourceError` / `SourceNotFound` with `__cause__`. `name` is the relative path used for manifest matching; the match happens in the ingest step, not the connector.
+- **Drop-folder adapter** skips hidden files and directories (macOS leaves `.DS_Store`), skips symlinks that resolve outside the root, and raises `SourceError` for a missing root instead of returning an empty list.

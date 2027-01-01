@@ -64,3 +64,22 @@ def test_unreachable_endpoint_is_wrapped() -> None:
         store.get("raw/a")
 
     assert exc.value.__cause__ is not None
+
+
+def test_put_if_absent_precondition_is_honoured(moto_endpoint: str, bucket: str) -> None:
+    store = _store(bucket, moto_endpoint)
+
+    assert store.put_if_absent("raw/a", b"one") is True
+    assert store.put_if_absent("raw/a", b"two") is False
+    assert store.get("raw/a") == b"one"
+
+
+def test_put_if_absent_other_client_error_is_not_false(moto_endpoint: str) -> None:
+    store = _store("bucket-that-does-not-exist", moto_endpoint)
+
+    with pytest.raises(ObjectStoreError) as exc:
+        store.put_if_absent("raw/a", b"x")
+
+    assert not isinstance(exc.value, ObjectNotFound)
+    assert isinstance(exc.value.__cause__, ClientError)
+    assert exc.value.__cause__.response["Error"]["Code"] == "NoSuchBucket"

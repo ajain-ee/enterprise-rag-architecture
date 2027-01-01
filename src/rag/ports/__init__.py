@@ -10,13 +10,22 @@ from rag.ports.object_store import (
     ObjectStoreError,
     validate_key,
 )
+from rag.ports.source_connector import (
+    Candidate,
+    FetchedItem,
+    SourceConnector,
+    SourceError,
+    SourceNotFound,
+)
 from rag.ports.telemetry import TelemetryEvent, TelemetrySink
 
 __all__ = [
+    "Candidate",
     "CatalogError",
     "Embedder",
     "EmbedderError",
     "EmbeddingResult",
+    "FetchedItem",
     "InvalidKey",
     "LLMClient",
     "LLMError",
@@ -25,6 +34,9 @@ __all__ = [
     "ObjectNotFound",
     "ObjectStore",
     "ObjectStoreError",
+    "SourceConnector",
+    "SourceError",
+    "SourceNotFound",
     "TelemetryEvent",
     "TelemetrySink",
     "validate_key",
